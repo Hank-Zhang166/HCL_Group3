@@ -1,0 +1,16 @@
+{
+  "name": "hcl-group3",
+  "version": "4.4.0",
+  "private": true,
+  "description": "清闲易刻 · 校园二手集市原型的回归测试和课程文档工具",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node tests/check.cjs",
+    "docs:pdf": "node docs/src/build-plan.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

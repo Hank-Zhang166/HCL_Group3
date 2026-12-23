@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56">
+<defs>
+<linearGradient id="base" x2=".2" y2="1"><stop stop-color="#a06cb9"/><stop offset="1" stop-color="#5f2878"/></linearGradient>
+<linearGradient id="door" x2=".55" y2="1"><stop stop-color="#fffbfc"/><stop offset=".42" stop-color="#f4dffc"/><stop offset="1" stop-color="#c1a1e2"/></linearGradient>
+<linearGradient id="parcel" x2="0" y2="1"><stop stop-color="#ffd773"/><stop offset="1" stop-color="#e68934"/></linearGradient>
+</defs>
+<ellipse cx="28" cy="50.5" rx="24" ry="3.1" fill="#47215d" opacity=".18"/>
+<path d="M9 13v35q0 2 3 2h33q3 0 3-3V12" fill="#4d225f"/>
+<rect x="7" y="8" width="42" height="40" rx="5" fill="url(#base)"/>
+<path d="M6 9l3-3h39l3 3v3H6Z" fill="#d4a0e6"/><rect x="5" y="9" width="46" height="5" rx="2.5" fill="url(#base)"/>
+<path d="M8 9.5h40" stroke="#f1d6fc" stroke-width="1"/>
+<path d="M18 12h19" stroke="#fdd786" stroke-width="2" stroke-linecap="round"/>
+<g fill="url(#door)">
+<rect x="10" y="16" width="16" height="13" rx="2"/>
+<rect x="28" y="16" width="18" height="13" rx="2"/>
+<rect x="28" y="31" width="18" height="14" rx="2"/>
+</g>
+<rect x="10" y="31" width="16" height="14" rx="2" fill="#482250"/>
+<g fill="#86539a"><rect x="21" y="20" width="2.5" height="5" rx="1.2"/><rect x="31" y="20" width="2.5" height="5" rx="1.2"/><rect x="31" y="35" width="2.5" height="5" rx="1.2"/></g>
+<circle cx="41.5" cy="20.5" r="1.7" fill="#349575"/>
+<path d="M9 31l-6 3v13l6-2z" fill="#9d71be"/><path d="M9 32l-5 3v11l5-2z" fill="#eed6fb"/>
+<rect x="12" y="35" width="13" height="10" rx="1" fill="url(#parcel)"/>
+<path d="M12 35l2-2h10l1 2Z" fill="#ffe4ad"/><path d="M17 35h3v4h-3z" fill="#fff2c1"/>
+</svg>

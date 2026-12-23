@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180mm" height="41mm" viewBox="0 0 720 164">
+  <title>扣除一次暂停的计时示例</title>
+  <desc>已读题至三十秒，操作三十至五十一秒，暂停至六十九秒，继续操作至一百零五秒，任务净用时五十七秒。时长为虚构示例。</desc>
+  <rect x="0" y="0" width="720" height="164" rx="12" fill="#f8f5f8"/>
+  <g font-family="Microsoft YaHei" font-size="15" fill="#35243b">
+    <g text-anchor="middle">
+      <text x="45" y="23">测试开始</text>
+      <text x="225" y="23">任务开始</text>
+      <text x="351" y="23">暂停</text>
+      <text x="459" y="23">继续</text>
+      <text x="675" y="23">任务成功</text>
+    </g>
+    <path d="M45 41V93 M225 41V99 M351 41V99 M459 41V99 M675 41V99" stroke="#a799ad" fill="none"/>
+    <rect x="45" y="46" width="180" height="35" fill="#ded8e5"/>
+    <rect x="225" y="46" width="126" height="35" fill="#72377d"/>
+    <rect x="351" y="46" width="108" height="35" fill="#f9d299"/>
+    <rect x="459" y="46" width="216" height="35" fill="#72377d"/>
+    <g font-size="15" font-weight="bold" text-anchor="middle">
+      <text x="135" y="69">准备与读题</text>
+      <text x="288" y="69" fill="#ffffff">操作 21 秒</text>
+      <text x="405" y="69" fill="#713e18">询问 18 秒</text>
+      <text x="567" y="69" fill="#ffffff">操作 36 秒</text>
+    </g>
+    <g text-anchor="middle" font-family="Arial" font-size="16">
+      <text x="45" y="113">0 s</text>
+      <text x="225" y="113">30 s</text>
+      <text x="351" y="113">51 s</text>
+      <text x="459" y="113">69 s</text>
+      <text x="675" y="113">105 s</text>
+    </g>
+    <path d="M225 117V124H675V117" stroke="#6e317f" stroke-width="1.3" fill="none"/>
+    <text x="450" y="148" text-anchor="middle" font-size="17" font-weight="bold" fill="#63256c">净用时　(105 − 30) − (69 − 51) = 57 秒</text>
+  </g>
+</svg>

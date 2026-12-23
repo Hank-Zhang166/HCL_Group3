@@ -1,0 +1,43 @@
+/* 教学中，光圈跟随真实按钮。导航与控制栏的位置不变。 */
+body:has(#qGuide .q-cloud) #market #mk-error{display:none}
+#qx-study #qGuide .q-undo{min-height:42px}
+#qx-study #qGuide.q-reset .q-meter .now span{
+ background:#fff;color:#702679;border:1.5px solid currentColor;box-shadow:0 0 0 3px #f7eef7
+}
+body:has(#qGuide .q-spot) #market .m-nav{z-index:100}
+body:has(#qGuide .q-spot) #market .m-nav [data-mk="wishes"]{
+ z-index:2;isolation:isolate;border-radius:17px;color:#61206e;font-weight:750;background:#fffaff;
+ box-shadow:0 0 0 3px #fff,0 0 0 300vmax rgba(27,14,36,.68)
+}
+body:has(#qGuide .q-spot) #market .m-nav [data-mk="wishes"]::before{
+ content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+ border:2px solid #ab59b0;box-shadow:0 0 0 5px #df9ce5a8;z-index:-1
+}
+@media(prefers-reduced-motion:no-preference){
+ body:has(#qGuide .q-spot) #market .m-nav [data-mk="wishes"]::before{
+  animation:qSpotPulse 1.55s ease-in-out 4
+ }
+ @keyframes qSpotPulse{
+  0%,100%{background:#fffaff;box-shadow:0 0 0 4px #efb9efab}
+  50%{background:#edd3f4;box-shadow:0 0 0 10px #dfa7ee54,0 0 24px 8px #e791f3ab}
+ }
+}
+#qx-study .q-spot{
+ position:fixed;bottom:calc(87px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+ width:min(290px,calc(100vw - 28px));background:white;color:#371b41;
+ display:flex;align-items:center;justify-content:space-between;gap:4px;
+ box-shadow:0 9px 24px #20132942;border-radius:18px;padding:6px 7px 6px 15px;
+ font-size:14px;font-weight:650
+}
+#qx-study .q-spot::after{
+ content:"";position:absolute;top:calc(100% - 8px);
+ left:max(12px,calc(50% - min(20vw,132px) - 8px));transform:rotate(45deg);
+ width:15px;height:15px;background:white
+}
+#qx-study .q-spot .q-spot-skip{
+ min-height:42px;flex:none;border-radius:13px;background:#f3ebf7;color:#692175;padding:0 12px;font-size:13px
+}
+@media(max-height:345px){
+ #qx-study .q-spot{bottom:calc(76px + env(safe-area-inset-bottom))}
+ #qx-study .q-spot .q-spot-skip{min-height:34px}
+}

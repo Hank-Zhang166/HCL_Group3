@@ -1,0 +1,42 @@
+/* Participant views. Practice and free exploration never cover market controls. */
+#qx-study .q-disclosure{border-radius:16px;background:#fff5e8;border:1px solid #eedacc;padding:14px 16px}
+#qx-study .q-disclosure h2{font-size:15px;color:#6a401e}
+#qx-study .q-disclosure p{font-size:13px;line-height:1.6;margin-top:4px;color:#60462f}
+#qx-study .q-background{display:grid;gap:6px;font-weight:600}
+#qx-study .q-background select{font-weight:400;min-height:46px;background:#faf8fb;color:#43324c}
+#qx-study .q-tour{display:flex;gap:10px;align-items:center;justify-content:space-between;position:relative;margin:auto;padding:9px 14px 12px;background:#fff;color:#53205e}
+#qx-study .q-tour small{display:block;color:#5e5663;font-size:13px}
+#qx-study #qTourTime{font-variant-numeric:tabular-nums}
+#qx-study .q-tour>div{position:absolute;inset:auto 0 0;height:3px;background:#eadbec}
+#qx-study .q-tour>div>i{display:block;width:100%;height:100%;background:#842988;transition:width .24s linear}
+#qx-study .q-tour-end{font-size:14px;min-width:76px;color:#fff;background:#752a7d;border-radius:12px;flex:none}
+#qx-study #qSpeak,#qx-study #qDeadline{display:flex;align-items:center;background:#f5edf8;color:#593060;padding:4px 14px;font-size:13px;gap:6px;justify-content:space-between}
+#qx-study #qDeadline{background:#fff2d4;color:#71411d;font-weight:600;padding:8px 14px}
+#qx-study #qSpeak button{flex:none;border:1px solid #dfc9e4;background:white;min-height:38px;padding:0 9px;border-radius:10px}
+#qx-study .q-cover[data-phase=sus] .q-card{gap:12px;padding:18px 14px}
+#qx-study .q-sus-head{position:sticky;top:0;display:flex;align-items:center;gap:6px;justify-content:space-between;color:white;background:#57235e;box-shadow:0 3px 15px #5b36651c;border-radius:14px;padding:12px 14px;font-size:12px;z-index:2}
+#qx-study #qSusCount{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
+#qx-study .q-sus-row{padding:14px;background:white;border:1px solid #e8deea;border-radius:18px}
+#qx-study .q-sus-row h2{display:flex;align-items:flex-start;gap:9px;font-size:16px;line-height:1.5}
+#qx-study .q-sus-row h2 span{font-size:12px;color:#652574;background:#f0e6f4;border-radius:8px;padding:3px 7px;flex:none}
+#qx-study .q-sus-row>div{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:12px}
+#qx-study .q-sus-row button{display:flex;flex-direction:column;justify-content:center;font-weight:500;line-height:1.3;border-radius:11px;gap:3px;min-height:64px;min-width:0;color:#574b5e;padding:5px 1px;background:#f6f3f7;border:1px solid #eee9f0;scroll-margin-block:68px 12px}
+#qx-study .q-sus-row button b{font-size:17px}
+#qx-study .q-sus-row button small{font-size:11px}
+#qx-study .q-sus-row button[aria-pressed=true]{color:white;background:#742b7d;border-color:#742b7d}
+#qx-study .q-probe-label{color:#722a7b;font-size:14px;font-weight:650}
+#qx-study .fr-task.q-untried{display:flex;align-items:center;justify-content:space-between;padding:14px;color:#645c66}
+#qx-study .q-report-file{display:grid;gap:4px;background:#f7f1f9;padding:12px 14px;border-radius:14px;color:#592164}
+#qx-study .q-report-file small{font-size:13px}
+#qx-study .q-cover[data-phase=saved] .q-card{gap:12px}
+#qx-study .q-cover[data-phase=saved] .q-file{overflow-wrap:anywhere;white-space:normal}
+@media(max-width:365px){
+ #qx-study .q-cover[data-phase=sus] .q-card{padding-inline:10px}
+ #qx-study .q-sus-row{padding:12px 10px}
+ #qx-study .q-sus-row>div{gap:4px}
+ #qx-study .q-sus-row button small{font-size:10px;letter-spacing:-.35px}
+ #qx-study .q-sus-head{padding:11px 9px;font-size:11px}
+ #qx-study .q-sus-row h2{font-size:15px}
+ #qx-study .q-tour small{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){#qx-study .q-tour>div>i{transition:none}}
