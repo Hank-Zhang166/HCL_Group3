@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.tsinghua.qxyk" android:versionCode="440" android:versionName="4.4.0">
+  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+  <application android:allowBackup="false" android:label="清闲易刻" android:icon="@drawable/market" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:enableOnBackInvokedCallback="false" android:hardwareAccelerated="true" android:usesCleartextTraffic="false">
+    <provider android:name=".RecordProvider" android:authorities="cn.tsinghua.qxyk.record" android:exported="false" android:grantUriPermissions="true"/>
+    <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode|density|fontScale">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

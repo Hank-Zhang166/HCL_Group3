@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 165">
+<defs>
+<linearGradient id="body" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#b77cbd"/><stop offset=".48" stop-color="#8d5398"/><stop offset="1" stop-color="#54265e"/></linearGradient>
+<linearGradient id="badge"><stop stop-color="#ffe3a1"/><stop offset="1" stop-color="#e6a14c"/></linearGradient>
+<linearGradient id="face" x2=".15" y2="1"><stop stop-color="#fffdf4"/><stop offset="1" stop-color="#f8d7af"/></linearGradient>
+</defs>
+<ellipse cx="83" cy="147" rx="67" ry="8" fill="#6c3844" opacity=".2"/>
+<path d="M24 90Q4 90 5 132Q26 139 40 110L124 118Q141 141 155 129Q149 89 127 90" fill="#704075"/>
+<path d="M26 39Q28 21 42 37L77 48L121 37Q143 25 141 47L137 66Q150 91 132 122Q124 149 84 149Q33 152 22 120Q11 95 26 66Z" fill="url(#body)"/>
+<ellipse cx="80" cy="115" rx="42" ry="33" fill="url(#face)"/>
+<path d="M52 117l7 5 7-5m3 12 7 5 7-5m8 1 7 5 7-5" fill="none" stroke="#d2a579" stroke-linecap="round" stroke-width="3"/>
+<path d="M35 93Q80 122 129 96L119 110Q87 129 43 109Z" fill="#337468"/>
+<rect x="87" y="110" width="30" height="20" rx="3" fill="#fbfcf3" stroke="#93706c" stroke-width="1.5" transform="rotate(-10 102 120)"/>
+<path d="M91 120h7v8h-7ZM102 118h10m-10 5h9" stroke="#926797" stroke-width="2"/>
+<path d="M82 59C32 22 3 99 56 105Q69 108 82 99Q91 107 109 105C158 96 126 22 82 59Z" fill="url(#face)"/>
+<path d="M72 87L82 99L92 87Q82 81 72 87Z" fill="#db8d32"/>
+<g fill="#392a49"><circle cx="56" cy="76" r="11"/><circle cx="107" cy="76" r="11"/></g>
+<g fill="white"><circle cx="53" cy="72" r="4"/><circle cx="104" cy="72" r="4"/></g>
+<g fill="none" stroke="#573752" stroke-width="4"><circle cx="55" cy="76" r="22"/><circle cx="108" cy="76" r="22"/><path d="M77 74q5-5 9 0"/></g>
+<g fill="#dc8580" opacity=".67"><ellipse cx="40" cy="94" rx="7" ry="4"/><ellipse cx="123" cy="94" rx="7" ry="4"/></g>
+<path d="M40 20h84v25Q80 56 40 42Z" fill="#41214f"/>
+<path d="M5 23L84 1L162 23L84 47Z" fill="#51285e"/>
+<path d="M10 21L84 1L155 21L84 41Z" fill="#82398d"/>
+<path d="M84 21l60 3v25" stroke="#ffdb83" stroke-width="3" fill="none"/>
+<circle cx="84" cy="22" r="4" fill="#ffda93"/><circle cx="144" cy="47" r="5" fill="#ffdb83"/>
+<path d="M141 47l-3 15h12l-3-15Z" fill="url(#badge)"/>
+<g fill="url(#badge)"><path d="M40 150q9-19 27-5l3 7H39Z"/><path d="M95 150q9-19 27-5l3 7H94Z"/></g>
+</svg>

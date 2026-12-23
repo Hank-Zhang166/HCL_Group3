@@ -1,0 +1,7 @@
+* text=auto eol=lf
+# Package Android runtime files byte-for-byte, including their original line endings.
+android/assets/** -text
+*.png binary
+*.webp binary
+*.pdf binary
+*.xlsx binary

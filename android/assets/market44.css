@@ -1,0 +1,8 @@
+#market .fix44,#market .records44{border:1px solid #efd8bb;background:linear-gradient(135deg,#fffbf3,#fff3e2);padding:19px;display:grid;gap:15px;border-radius:21px;color:#4d3524;box-shadow:0 5px 16px #5f431007}
+#market .fix44>div:first-child{display:flex;align-items:center;gap:8px;color:#844019;font-size:18px;font-weight:700}
+#market .records44{background:linear-gradient(145deg,#f7ecf9,#fff);color:#45224d;border-color:#ecdfef}
+#market .records44 h2{font-size:30px;color:#572065}
+#market .records44 p,#market .fix44 p{line-height:1.65;font-size:15px;color:inherit;overflow-wrap:anywhere}
+#market .records44 small{color:#713c7a}
+#market .fix44 small{color:#765643}
+#market .fix44 .m-btn:not(.m-fill){background:white}

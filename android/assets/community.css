@@ -1,0 +1,33 @@
+#market .nc-loc{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:#68336e;background:#efe7f3;border-radius:18px;padding:7px;max-width:130px;white-space:nowrap;min-width:0}
+#market .nc-loc span{overflow:hidden;text-overflow:ellipsis}
+#market .nc-loc svg{flex:none}
+#market .nc-hero{border-radius:21px;padding:19px;background:radial-gradient(circle at 90% 5%,#ffe5b5a3,transparent 46%),linear-gradient(145deg,#5a2266,#854899);color:white;box-shadow:0 7px 18px #45245b16}
+#market .nc-hero>span{color:#ffe9b8;font-size:12px;font-weight:650}
+#market .nc-hero h2{font-size:22px;line-height:1.45;margin:5px 0;color:white}
+#market .nc-hero p{font-size:13px;color:#fff8fcee}
+#market .nc-place,#market .nc-who{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:11px 13px;border-radius:14px;color:#39243e;gap:8px}
+#market .nc-place.on{background:#f5eaf9;color:#762780;font-weight:650}
+#market .nc-place i,#market .nc-who>span{flex:none;width:23px;height:23px;display:grid;place-items:center;border-radius:50%;background:#f5f0f5;color:#fff;border:1px solid #ebe5eb;font-style:normal}
+#market .nc-place.on i,#market .nc-who>span{background:#763281}
+#market :is(.nc-place,.nc-row,.nc-who) small{display:block;font-size:12px;color:#766a7c;font-weight:400;margin-top:4px}
+#market .nc-who{background:#f6f1f7;justify-content:flex-start}
+#market .nc-who>span{width:38px;height:38px}
+#market .nc-tools{display:flex;gap:18px;align-items:center;justify-content:center;color:#716273;font-size:13px}
+#market .nc-tools .m-flat{padding:6px 9px;min-height:35px;font-size:13px;color:#824462}
+#market .nc-row summary{cursor:pointer}
+#market .nc-row em{float:right;color:#267459;font-size:12px;font-style:normal}
+#market .nc-reasons{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#market .nc-reasons label,#market .nc-do{padding:10px 9px;border-radius:12px;background:#f6f4f6;font-size:13px;display:flex;align-items:center;gap:6px}
+#market .nc-reasons label:has(:checked){background:#f2e3f8;color:#70277b;outline:1px solid #b96ebe}
+#market .nc-reasons input,#market .nc-do input{appearance:auto;accent-color:#70277b;margin:0;flex:none;width:17px;height:17px}
+#market .nc-alert{display:flex;gap:12px;align-items:center;text-align:left;padding:13px 12px;border-radius:17px;background:white;box-shadow:inset 0 0 0 1px #ece5ee}
+#market .nc-alert .m-th{width:58px;height:58px;flex:none;border-radius:10px}
+#market .nc-alert b{font-size:15px}
+#market .nc-alert small{display:block;margin-top:3px;font-size:12px}
+#market .nc-alert em{font-style:normal;background:#eff8f2;color:#196852;font-size:12px;padding:4px 6px;border-radius:9px}
+#market .nc-samples{display:flex;gap:8px;flex-wrap:wrap}
+#market .nc-samples button{flex:1;min-width:90px;border-radius:12px;padding:8px;background:#f8f4f8;color:#5d2a66;display:flex;align-items:center;flex-direction:column;font-size:13px;gap:5px}
+#market .nc-samples .m-th{width:74px;height:78px}
+#market .nc-samples .m-img{flex:none}
+@media(max-width:385px){#market .m-top{gap:5px;padding-inline:10px}#market .nc-loc{max-width:106px;font-size:11px;padding-inline:5px}#market .m-top .m-study{font-size:12px;padding-inline:9px;flex-shrink:0}#market .m-top .m-word{font-size:18px;white-space:nowrap}}
+@media(max-width:342px){#market .m-top .m-brand{display:none}}
