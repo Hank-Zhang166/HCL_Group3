@@ -1,0 +1,38 @@
+name: Android and study checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked test dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Exercise the study in Edge
+        run: npm test
+      - name: Build and verify the debug APK
+        shell: pwsh
+        run: |
+          $sdk = $env:ANDROID_HOME
+          if (-not $sdk) { $sdk = $env:ANDROID_SDK_ROOT }
+          if (!(Test-Path "$sdk/platforms/android-35/android.jar") -or !(Test-Path "$sdk/build-tools/35.0.0/aapt2.exe")) {
+            & "$sdk/cmdline-tools/latest/bin/sdkmanager.bat" "platforms;android-35" "build-tools;35.0.0"
+            if ($LASTEXITCODE) { throw 'Could not install the Android 35 toolchain.' }
+          }
+          ./android/build.ps1 -Sdk $sdk -Jdk $env:JAVA_HOME_17_X64
