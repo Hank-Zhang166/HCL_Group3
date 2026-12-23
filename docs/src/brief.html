@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>清闲易刻 · 本轮优化简报</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+body{color:#34233c;font:17px/1.6 "Microsoft YaHei",sans-serif;margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+article{padding:13mm 16mm 22mm;width:210mm;min-height:296.8mm;position:relative}
+header,footer,.flow,.pill{display:flex;align-items:center;justify-content:space-between}
+header,footer{color:#615269;font-size:14px}
+header{padding-bottom:15px;border-bottom:1px solid #dbd2de}
+header b{font-size:20px;color:#67286f;display:flex;align-items:center;gap:10px}
+footer{position:absolute;bottom:11mm;left:16mm;right:16mm;border-top:1px solid #dbd2de;padding-top:12px}
+header svg{width:29px;height:29px}
+h1,h2,p{margin:0}
+.hero{margin:23px 0 20px;background:#f3eaf2;border-radius:14px;display:grid;grid-template-columns:45% 55%;align-items:center;overflow:hidden}
+.hero>div{padding:23px 0 23px 23px}
+.hero img{width:405px;justify-self:center}
+h1{font-size:36px;font-weight:700;letter-spacing:1px;color:#53225a;line-height:1.45}
+.hero p{color:#713078;margin-top:7px;font-weight:600;font-size:15px}
+h2{font-size:22px;line-height:1.35;color:#50245b}
+.lead{color:#4a3953;font-size:17px}
+.flow{margin:15px 0 4px;gap:6px}
+.flow div{flex:1;align-self:stretch;border-top:4px solid #8b5694;padding:9px 10px 12px;background:#f8f3f8;border-radius:3px}
+.flow div:nth-of-type(3){flex:1.15;background:#e9f4f0;border-color:#247769}
+.flow strong{display:block;color:#6a3274;font-size:20px}
+.flow div:nth-of-type(3) strong{color:#156559}
+.flow span{font-size:14px;color:#503c58}
+.flow i{font-weight:bold;font-style:normal;font-size:19px;color:#94669a}
+small{display:block;font-size:14px;color:#6c6170}
+.rows{margin:25px 0 20px}
+.item{display:grid;gap:13px;grid-template-columns:34px 145px 1fr;align-items:center;padding:13px 0;border-bottom:1px solid #e5dce7}
+.item i{border-radius:50%;display:flex;align-items:center;justify-content:center;background:#f3eaf2;font:700 14px Arial;color:#67286f;width:33px;height:33px}
+.item b{font-size:17px}
+.item p{font-size:16px;color:#56455d}
+.wrap{padding:16px 20px;border-radius:11px;background:#eaf5f0}
+.wrap h2{color:#115c4f}
+.wrap p{font-size:16px;color:#304e4c;margin-top:6px}
+.wrap small{color:#4c6b63;margin-top:7px}
+</style></head><body>
+<article data-part="优化简报"><header><b><svg class="mark" viewBox="0 0 28 28"><rect x="0" y="0" width="28" height="28" rx="8" fill="#67286f"/><path d="M5 11L7 6H21L23 11Q21 15 18.5 12Q16 15 14 12Q12 15 9.5 12Q7 15 5 11Z" fill="#fff6e7"/><path d="M7 15V21H21V15M12 21V17H16V21" stroke="#fff6e7" stroke-width="1.8" fill="none"/></svg>清闲易刻</b><span>P4　／　Android 15　·　4.4.0</span></header>
+<main>
+<section class="hero"><div><h1>本轮优化简报</h1><p>校园二手集市　·　用户测试模式</p></div><img src="../../android/assets/market-market.svg" alt="校园集市"></section>
+<p class="lead">保留八道正式任务，把临时改期和发布中断放进模拟交易。研究组可以看到用户如何发现问题、尝试补救，以及最后有没有办成。</p>
+<div class="flow">
+<div><strong>先逛 60 秒</strong><span>可随时结束</span></div><i>›</i>
+<div><strong>3 道教学</strong><span>练习可回退</span></div><i>›</i>
+<div><strong>2 轮 × 4 题</strong><span>含两次模拟异常</span></div><i>›</i>
+<div><strong>问卷与回顾</strong><span>量表与追问</span></div>
+</div>
+<small>预计 25–28 分钟。最迟第 26 分钟转入问卷，30 分钟保存已有进度。暂停和后台时间另计。</small>
+<div class="rows">
+<h2>这次能多观察到什么？</h2>
+<div class="item"><i>01</i><b>第一眼看懂了吗</b><p>教学前先看用户点了哪里，再问他们如何理解「帮我找」。五项背景问题帮助解释使用习惯的差异。</p></div>
+<div class="item"><i>02</i><b>遇到意外怎么办</b><p>卖家临时要求改期，教材首次上架遇到断网。记录恢复用时与求助，检查是否丢稿或重复上架。</p></div>
+<div class="item"><i>03</i><b>能否一趟取齐</b><p>预算 60 元买风扇和加湿器。让用户自己发现同一摊位的商品能否约在一起取。</p></div>
+<div class="item"><i>04</i><b>困难发生在哪里</b><p>按完成程度分级，分列求助和待核答案。结合实际操作追问，以整体可用性量表和逐题意见补充解释。</p></div>
+</div>
+<section class="wrap"><h2>同一台手机，一张累计表</h2>
+<p>历次测试按编号汇入同一份 Excel。跨手机收集时，每人只分享本次记录，由主试批量导入、按编号去重。经同意录制的视频单独保存。</p>
+<small>共用设备由主试保管。人工复核前先另存副本，以免刷新总表时覆盖批注。</small></section>
+</main>
+<footer><span>本页说明原型功能与实验安排，实际体验有待真人测试。</span><b>01　/　01</b></footer>
+</article>
+</body></html>

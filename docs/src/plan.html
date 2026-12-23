@@ -1,0 +1,389 @@
+<!doctype html>
+<!--
+Rebuild locally using node build-plan.cjs (Edge, Playwright and Microsoft YaHei).
+Source mapping: assignment P4_2026 p.2 Step 2 and recruitment in Step 3.
+The order diagram reads the fixed scenario sequence X from ../../android/assets/protocol.js.
+Task criteria follow inspect() in that file, and study.js contains the in-app wording.
+The Chinese SEQ adaptation uses 1 hard, 7 easy. Confidence is a separate local item.
+Timing example is synthetic. 105 - 30 - (69 - 51) = 57 s, no human observations.
+-->
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>清闲易刻 · 用户测试计划</title>
+<style>
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+:root{--p:#67286f;--t:#352639;--f:#695e6e;--l:#ded6e0;--g:#14665e;--b:#8e4b19;--bg:#f6eff7;--sage:#ebf5f1}
+body{margin:0;color:var(--t);font:15.8px/1.62 "Microsoft YaHei",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+article{width:210mm;min-height:296.8mm;position:relative;break-after:page;padding:10mm 15mm 20mm;background:white}
+article:last-child{break-after:avoid}
+header,footer{display:flex;align-items:center;justify-content:space-between;color:var(--f);font-size:13px}
+header{padding-bottom:13px;border-bottom:1px solid var(--l);margin-bottom:26px}
+footer{position:absolute;bottom:9.4mm;left:15mm;right:15mm;border-top:1px solid var(--l);padding-top:12px}
+.wordmark{display:flex;gap:11px;align-items:center}
+.wordmark b{color:var(--p);font-size:17px;letter-spacing:.8px}
+.wordmark span{border-left:1px solid #c7b4ca;padding-left:13px;line-height:15px}
+.mark{width:25px;height:25px}
+footer b{color:var(--p);font-size:14px}
+h1,h2,h3,p,figure,figcaption{margin:0}
+h1{font-size:33px;line-height:1.32;letter-spacing:-.35px;color:#322037}
+h2{font-size:21px;line-height:1.45;margin:27px 0 11px}
+h3{font-size:17px;line-height:1.5;margin-bottom:5px}
+p{margin:5px 0 0}
+.intro{font-size:16.5px;color:var(--f);margin-top:9px}
+.teal{color:var(--g)}.purple{color:var(--p)}.brown{color:var(--b)}
+.box{padding:16px 20px;background:var(--bg);border-radius:11px}
+.box.green{background:var(--sage)}
+.tiny, figcaption{font-size:13.3px;line-height:1.55;color:var(--f)}
+figcaption{margin-top:8px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:25px}
+.cols>div+div{border-left:1px solid var(--l);padding-left:24px}
+.cols h3{color:var(--p)}
+.hero{display:flex;align-items:center;justify-content:space-between;background:#f3eaf2;border-radius:15px;overflow:hidden;margin-top:3px}
+.hero div{width:48%;padding:26px 0 29px 23px;position:relative;z-index:1}
+.hero img{width:58%;margin-left:-6%;object-fit:cover}
+.hero h1{font-size:37px;color:#4d1e5b}
+.hero p{font-size:15px;color:var(--p);margin-top:9px}
+.numbers{display:grid;grid-template-columns:1fr 1fr 1.08fr;padding:18px 0 17px;border-bottom:1px solid var(--l);gap:24px}
+.numbers div+div{border-left:1px solid var(--l);padding-left:24px}
+.numbers b{font:700 29px/1.1 Georgia,serif;color:var(--p);padding-right:5px}
+.numbers span{font-size:14px}
+.numbers p{line-height:1.3;font-size:13.5px;color:var(--f)}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:15px;line-height:1.55}
+th,td{vertical-align:top;text-align:left;padding:11px 11px;border-bottom:1px solid var(--l)}
+th{font-weight:600;font-size:14px;background:#f3eef5;color:var(--p);border-bottom:none;padding-top:8px;padding-bottom:8px}
+td:first-child{font-weight:bold;color:var(--p)}
+td span{display:block;font-weight:400;color:var(--f);font-size:12.8px;margin-top:4px}
+.lead{margin-top:20px;font-size:17.2px;line-height:1.67}
+.band{margin-top:21px;padding:15px 18px;border-left:4px solid var(--g);background:#eef6f2}
+.band>strong{color:var(--g)}
+.steps{display:flex;gap:9px;align-items:center;text-align:center;justify-content:space-between;margin:23px 0 5px}
+.steps b{background:#f1e9f3;border-radius:6px;color:var(--p);padding:11px 8px;flex:auto;font-size:15px}
+.steps em{font-style:normal;color:#937594;font-weight:bold}
+.steps b:nth-last-child(3){color:var(--g);background:var(--sage)}
+.script{margin-top:12px;display:grid;grid-template-columns:116px 1fr;gap:20px}
+.script h3{color:var(--p);margin:2px 0 0}
+.script p{margin:0}
+.script+.script{border-top:1px solid var(--l);padding-top:12px}
+.time{margin-top:17px}
+.time img{display:block;width:100%}
+.basic li{margin-bottom:6px}
+.basic{padding-left:21px;margin:10px 0 0}
+.basic li::marker{color:var(--p)}
+.ref{display:grid;grid-template-columns:29px 1fr;gap:5px;margin-top:10px;line-height:1.37;font-size:13.4px}
+.ref strong{color:var(--p)}
+.ref a{color:#5e286a;text-decoration:underline;text-underline-offset:2px}
+.ref p{margin:0}
+sup{color:var(--p);font:600 11.5px Arial;vertical-align:super}
+.checklist{display:grid;grid-template-columns:31px 1fr;gap:13px 15px;align-items:start}
+.checklist span{display:flex;align-items:center;justify-content:center;width:29px;height:29px;border-radius:50%;border:1.3px solid #c8b0cd;color:var(--p);font-weight:bold}
+.checklist p{margin:1px 0 0}
+.p5 h2{margin:22px 0 10px}
+.p5 .box{margin-top:19px}
+article:first-child h2{margin-top:16px}
+article:first-child td{padding-block:8px}
+article:first-child .cols{font-size:15.2px}
+article:first-child .band{margin-top:16px;padding-block:11px;font-size:15px}
+article:first-child .hero div{padding-top:20px;padding-bottom:20px}
+
+.practice{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px}
+.train img{width:100%;display:block;border-radius:11px;aspect-ratio:1.9;object-fit:cover}
+.train h3{margin:10px 0 5px;color:var(--p);display:flex;align-items:center;justify-content:space-between}
+.train small{font-weight:500;font-size:13px;background:var(--bg);padding:2px 10px;border-radius:14px}
+.train p{font-size:15px;line-height:1.58}
+.teach-note{font-size:15px;background:var(--sage);padding:12px 14px;border-radius:9px;margin:16px 0 7px}
+.teach-note b{color:var(--g)}
+.sequence{margin:11px 0 5px}
+#orders{display:grid;gap:10px}
+.seqrow{display:grid;grid-template-columns:63px repeat(4,1fr);align-items:center;gap:10px}
+.seqrow strong{font-size:15px;color:var(--p)}
+.seqrow span{display:flex;flex-direction:column;padding:9px 11px;border-radius:9px;line-height:1.42;font-size:14.8px;gap:3px;font-weight:600}
+.seqrow b{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.seqrow small{font-size:12.6px;font-weight:400}
+[data-group=A]{color:#67286f;background:#f2e7f5}
+[data-group=B]{color:#14665e;background:#e4f3eb}
+[data-group=C]{color:#8e4b19;background:#faedda}
+[data-group=D]{color:#374c80;background:#e7eef8}
+.flow-notes{margin-top:20px;font-size:15.2px}
+.course h2{margin-top:19px}
+.course .intro{font-size:16.2px}
+.course .teach-note{margin-top:17px;padding:12px 16px}
+.course .teach-note p{margin:3px 0}
+.situation table{margin-top:19px;line-height:1.5}
+.situation td{padding:7px 9px}
+.situation tr:nth-child(2n) td{border-bottom-color:#c6b6cd}
+.situation td:nth-child(3){color:#28554f}
+.situation td:first-child{font-size:14.6px}
+.situation td span{font-size:13px}
+.situation .band{font-size:15px;margin-top:16px}
+.procedure .script{font-size:15.2px;grid-template-columns:104px 1fr;gap:19px}
+.procedure .script+.script{padding-top:9px;margin-top:10px}
+.procedure h2,.measures h2{margin-top:18px}
+.procedure td,.measures td{padding:8px 10px}
+.procedure .box{margin-top:17px;font-size:15px;padding:13px 17px}
+.measures .band{font-size:15px;margin-top:17px}
+.p5 .cols,.p5 .checklist,.p5 .box{font-size:15.8px;line-height:1.62}
+.p5 h2{margin-top:21px}
+.p5 .ref{margin-top:9px;font-size:13.5px}
+.measures td{padding:7px 10px;font-size:14.9px;line-height:1.51}
+.measures .band{margin-top:17px;padding-block:13px}
+.situation th{font-size:14.4px}
+.situation tbody+tbody th{background:#e8f4ef;color:#205c50}
+.situation td{padding:7px 10px;line-height:1.48;font-size:14.9px}
+.situation tbody+tbody td:first-child{color:var(--g)}
+.situation .band{padding-block:10px;margin-top:12px}
+.situation table{margin-top:15px}
+.situation th{padding-block:7px}
+.procedure .script+.script{padding-top:8px;margin-top:8px}
+.procedure .box{margin-top:15px;padding-block:12px}
+.procedure .steps{margin-top:18px}
+.measures h2{margin:14px 0 9px}
+.measures .band{padding-block:11px;margin-top:14px}
+.p5 .checklist{gap:10px 15px}
+.p5 h2{margin:18px 0 10px}
+.pilot{font-size:14.5px;color:#544256;margin-top:14px;padding-top:10px;border-top:1px solid var(--l)}
+.pilot b{color:var(--p)}
+.p5 .box{padding-block:13px;margin-top:17px}
+
+header{margin-bottom:18px}
+h1{font-size:31px}
+article h2{font-size:20px}
+main .kicker{font-size:13px;letter-spacing:1.5px;font-weight:700;color:var(--p)}
+article .numbers>div{min-width:0}
+article .numbers{grid-template-columns:1fr 1.12fr 1.12fr;gap:18px}
+article .numbers div+div{padding-left:18px}
+article .numbers span{white-space:nowrap}
+article .numbers p{font-size:14px}
+article:first-child .lead{margin-top:13px;font-size:16.5px}
+article:first-child .cols,.flow-notes{font-size:15px}
+article:first-child .band{margin-top:14px}
+article .cols div p{margin-top:2px}
+.course .intro,.situation .intro,.procedure .intro,.measures .intro,.p5 .intro{font-size:15.5px}
+.course .practice{margin-top:8px}
+.course .teach-note{padding-block:9px;margin-top:14px}
+.course h2{margin-top:17px}
+.course .train p{font-size:14.5px;line-height:1.52}
+.flow-notes{margin-top:16px}
+.ruler{display:flex;gap:2px;text-align:center;border-radius:8px;overflow:hidden;margin-top:12px}
+.ruler span{color:#fff;font-size:14px;font-weight:600;padding:10px 2px;line-height:1.42}
+.ruler span:nth-child(1){background:#f0e5ef;color:#632470}
+.ruler span:nth-child(2){background:#9a618c}
+.ruler span:nth-child(3){background:#66306d}
+.ruler span:nth-child(4){background:#cfe9e0;color:#12594d}
+.rulecap{font-size:13px;color:var(--f);line-height:1.6}
+.budget{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.budget b{font-size:18px;color:var(--p)}
+.budget span{display:block;font-size:13.8px;line-height:1.45}
+.situation td,.situation td:first-child{font-size:14.6px}
+.situation .band{font-size:14.5px}
+.situation .trigger{font-size:12px;font-weight:500;max-width:max-content;padding:2px 6px;color:#7c461b;border-radius:5px;background:#faecd9}
+.procedure .script{line-height:1.52}
+.procedure .box{padding:11px 15px;font-size:14.5px}
+.procedure .steps{margin-top:12px}
+.procedure .steps b{font-size:14.5px}
+.procedure h2{margin:15px 0 6px}
+.procedure td{padding:7px 10px}
+.measures .time{margin-top:12px}
+.measures .band{font-size:14.5px}
+.measures h2{margin-top:13px}
+.measures td{font-size:14.5px;line-height:1.46}
+.grade-scale{margin-top:14px;display:grid;grid-template-columns:repeat(5,1fr);column-gap:4px}
+.grade-scale div{padding:8px 6px;text-align:center;border-radius:6px;background:#efe9f1}
+.grade-scale div:nth-child(1){color:#155349;background:#e3f3ec}
+.grade-scale div:nth-child(2){color:#493253;background:#f3ecf5}
+.grade-scale div:nth-child(3){color:#765124;background:#fff0da}
+.grade-scale div:nth-child(4){color:#823229;background:#fae5e4}
+.grade-scale div:nth-child(5){color:#444050;background:#eeedf2}
+.grade-scale b{display:block;font-size:15.5px}
+.grade-scale i{font-size:14px;font-style:normal}
+.p5 .checklist,.p5 .cols{font-size:14.7px;line-height:1.52}
+.p5 h2{margin:14px 0 8px}
+.p5 .ref{gap:3px;line-height:1.35;margin-top:6px;font-size:13.2px}
+.p5 .box{font-size:14.3px;line-height:1.5;padding:11px 15px;margin-top:12px}
+.p5 .checklist{gap:9px 11px}
+.p5 h3{font-size:16px}
+.p5 .pilot{font-size:14px;margin-top:10px;padding-top:9px}
+article:first-child td{padding-block:6.5px}
+.course .ruler span{padding-block:8px}
+.measures td{padding-block:5.8px}
+article:first-child .band{margin-top:10px;font-size:14px}
+article:first-child .cols,.flow-notes{font-size:14.6px;line-height:1.50}
+article:first-child h2{margin:13px 0 8px}
+.course h2{margin:13px 0 7px}
+.course .train img{aspect-ratio:2.05;object-fit:cover}
+.course .teach-note{font-size:14.5px;padding-block:7px;line-height:1.48}
+.measures .band{font-size:14px}
+.measures td{line-height:1.42}
+</style></head><body>
+
+<article data-part="研究问题与招募"><main>
+<section class="hero">
+  <div><h1>用户测试计划</h1><p>校园二手集市　·　Android 15<br>清闲易刻 4.4.0　／　离线原型</p></div>
+  <img src="../../android/assets/market-market.svg" alt="清闲易刻校园集市">
+</section>
+<p class="lead">第一次逛集市，同学会从哪里开始？练习之后，若摊主要求改期或上架时断网，他们能否发现问题并独立完成交易？</p>
+<div class="numbers">
+ <div><b>1</b><span>名预测试</span><p>校正题意与时间预算</p></div>
+ <div><b>≥5</b><span>名正式参与者</span><p>每人 3 道教学、8 道正式题</p></div>
+ <div><b>25–28</b><span>分钟 / 人</span><p>计划用时，计时上限 30 分钟</p></div>
+</div>
+<h2>先看能否办成，再看如何办成 <sup>[9]</sup></h2>
+<table><colgroup><col style="width:21%"><col style="width:37%"><col></colgroup>
+<thead><tr><th>优先级与维度</th><th>需要回答的问题</th><th>要看的证据</th></tr></thead>
+<tbody>
+<tr><td>首要 · 有效性</td><td>能独立办成交易、看懂状态吗？</td><td>对照提交状态、帮助类别与完成把握。重点复核把握高却漏做的情形。</td></tr>
+<tr><td>首要 · 容错性</td><td>改期或断网后能自己补救吗？</td><td>核对异常出现、首次补救、恢复时间、重复发布与内容丢失。</td></tr>
+<tr><td>其次 · 易学性</td><td>学过的办法能用到新情境吗？</td><td>自由逛时的第一步与入口解释，教学后的首轮尝试、求助与重试。</td></tr>
+<tr><td>其次 · 效率</td><td>花了多久？哪里需要多次尝试？</td><td>独立完成者的净用时、首次达标时刻、折返及重复尝试。</td></tr>
+<tr><td>补充 · 使用体验</td><td>应用好用吗？哪些地方需要改？</td><td>题后难易度、整体可用性量表（SUS）、事件追问与逐题改进建议。</td></tr>
+</tbody></table>
+<h2>招募和实验条件</h2>
+<div class="cols">
+<div><h3>首次试用的成年在校生</h3>从课程、宿舍群招募非组员。近半年有、无校内交易经验者尽量各招 2 人以上。另招 1 人预测试，记录与目标用户的差异。</div>
+<div><h3>远程自助，主试待命</h3>使用同版 APK 和 Android 15 手机，竖屏，在安静处独自操作。主试提前约定联系渠道，记录机型、环境干扰和执行偏差。</div>
+</div>
+<p class="band"><strong>研究边界　</strong>每人只计一个独立样本，逐题给出人数与分母。五人是课程最低要求，可能遗漏问题。结论仅用于改进本原型，不推断总体或改版效果。<sup>[2]</sup></p>
+</main></article>
+
+<article class="course" data-part="时间安排与实验顺序"><main>
+<h1>让第一次探索发生在教学之前</h1>
+<p class="intro">授权和背景调查在计时前完成。开始后练习、读题、操作、评分和问卷均计时。暂停和后台时间另计，实际停留可能超过 30 分钟。</p>
+<figure><div class="ruler">
+ <span style="flex:2">起步<br>约 2 分</span><span style="flex:5">教学 3 题<br>约 5 分</span>
+ <span style="flex:16">正式 8 题，含读题与评分<br>约 16 分</span><span style="flex:4">问卷与回顾<br>约 4 分</span>
+</div>
+<figcaption>图 1　先练习出声，再自由逛。25 分钟提醒。26 分钟中止仍在做的题，转入问卷。30 分钟保存进度。</figcaption></figure>
+<h2>自由逛最多 60 秒，可以提前结束</h2>
+<p>先让参与者自选感兴趣的事，观察第一步和看过的功能。结束时可写下对「帮我找」的理解。未点击某入口只说明未使用，无法判断是否注意到它。</p>
+<section class="practice"><div class="train">
+ <img src="../../android/assets/market-idcard.svg" alt="校园身份卡"><h3>T1　约好面交 <small>6 步</small></h3>
+ <p>找 30 元内的高数上册，查信誉，约今晚八点面交并等确认。</p>
+</div>
+<div class="train">
+ <img src="../../android/assets/market-seller.svg" alt="教材发布"><h3>T2　出一本书 <small>6 步</small></h3>
+ <p>用高数第七版下册示例图和 AI 草稿，写明有笔记，以 26 元发布。</p>
+</div>
+<div class="train">
+ <img src="../../android/assets/market-wish.svg" alt="新货提醒"><h3>T3　认识帮我找 <small>7 步</small></h3>
+ <p>让集市持续找 35 元内的羽毛球拍。收到提醒后，从匹配卡片打开 32 元单拍。</p>
+</div>
+</section>
+<div class="teach-note"><b>如何给提示　</b>教学按节点引导。T3 先解释持续找货，再突出入口。绿勾表示通过，红叉附具体改法。点「上一步」可清空标记并重做，评分时也能回退最后一步。</div>
+<h2>正式题分两轮，只保留当前目标</h2>
+<figure class="sequence"><div id="orders"></div>
+<figcaption>图 2　按固定顺序从左到右。每题标出编号、起点与目标，两次异常嵌在原题内。</figcaption></figure>
+<div class="cols flow-notes">
+<div><h3>每题重置模拟数据</h3>消息和保温杯详情各有起点，观察后续处理过程，不衡量如何找到这两个入口。</div>
+<div><h3>只描述练习后的表现</h3>自由探索会影响熟悉程度。固定题序下，熟练、疲劳和题目难度无法分离。<sup>[7]</sup></div>
+</div>
+</main></article>
+
+<article class="situation" data-part="正式任务与完成判据"><main>
+<h1>八道正式题的起点与终点</h1>
+<p class="intro">原型设定在 6 月 28 日，北京紫荆学生公寓，含 500 件模拟商品。下表供研究组核对，不向被试展示正确答案。参与者自选路径，认为已完成时自行提交。<sup>[1]</sup></p>
+<table><colgroup><col style="width:20%"><col style="width:39%"><col></colgroup>
+<tbody><tr><th>第一轮 · 起点</th><th>给参与者的情境摘要</th><th>完整达标需核对</th></tr>
+<tr><td>A1　首页<span>未预约球拍</span><span class="trigger">改期</span></td><td>找 500 米内、120 元内的网球拍。查看卖家信誉，约今天 19:00 面交，等对方确认。</td><td>105 元球拍。查过对应摊主信誉。卖家要求改期后，仍是这支拍，最终约在今天 19:30，已获确认。</td></tr>
+<tr><td>B1　首页<span>有样图，未发布</span><span class="trigger">网络中断</span></td><td>用示例图卖《数据结构》C 语言版，21 元。八成新，封面有折角。</td><td>初次发布中断后成功上架。图书、售价、成色、折角说明均相符。核对草稿恢复和重复发布。</td></tr>
+<tr><td>C1　首页<span>未设羽毛球拍提醒</span></td><td>未来 14 天接收 1 公里内、50 元内的羽毛球拍提醒。打开林溪的双拍详情并在该页提交。</td><td>时间、范围、价格正确，提醒已开启。匹配双拍且在其详情页提交。</td></tr>
+<tr><td>D1　首页<span>毕业集市营业中</span></td><td>毕业集市买风扇和加湿器，预算 60 元。今天一次面交，等摊主确认。</td><td>两件属于同一笔已确认的当天面交，合计不超过 60 元。A01 摊的 29 元风扇和 26 元加湿器合计 55 元。</td></tr>
+</tbody><tbody>
+<tr><th>第二轮 · 起点</th><th>给参与者的情境摘要</th><th>完整达标需核对</th></tr>
+<tr><td>C2　首页<span>已有 100 元提醒</span></td><td>把「帮我找」中原有的网球拍预算调到 150 元，仍限 1 公里。把轻量训练款加入收藏夹。</td><td>修改原提醒，无重复生效记录。预算和范围正确，匹配并收藏了 146 元的轻量训练款。</td></tr>
+<tr><td>D2　消息页<span>已有卖家私信</span></td><td>奶油白头戴式耳机卖家要求去别的平台付定金。举报站外交易要求，并拉黑卖家。</td><td>已针对目标商品和原因提交有效举报，未撤回。已经拉黑知言同学。</td></tr>
+<tr><td>A2　商品详情<span>18 元保温杯</span></td><td>今晚 23:00 才方便取货。选一个届时开放的自取柜，验货并取走保温杯。</td><td>选中该时段可取的柜点并完成取件。只生成取件码仍属未取走。</td></tr>
+<tr><td>B2　首页<span>原书 29 元在售</span></td><td>《宏观经济学》第七版参加毕业集市，活动价 24 元，6 月 29 日撤摊。是否展示原价自定。</td><td>原商品加入集市，普通售价仍为 29 元、活动价 24 元，撤摊日期正确，无重复上架。</td></tr>
+</tbody></table>
+<p class="band"><strong>异常出现时　</strong>先让参与者读到产品给出的新信息，再观察其行动。主试不预告故障，也不指出解决路径。未触发异常的题不计入恢复率分母。</p>
+</main></article>
+
+<article class="procedure" data-part="执行脚本与主试介入"><main>
+<h1>主试如何说明、等待和介入</h1>
+<p class="intro">主试分发同版 APK 并说明预测试标识。参与者自行进入「用户测试」。观察员事后核对记录，优先检查改期、重复提交、返回和求助出现的前后片段。</p>
+<div class="steps"><b>说明与授权</b><em>→</em><b>练习与自由逛</b><em>→</em><b>教学与正式题</b><em>→</em><b>SUS</b><em>→</em><b>追问与反馈</b></div>
+<h2>给参与者的说明</h2>
+<div class="script"><h3>开始前</h3><p>“我们想改进应用。商品、交易和 AI 都是模拟的，请用示例信息。可以暂停、跳过可选回答，或退出并删除本次记录。”</p></div>
+<div class="script"><h3>五项背景</h3><p>过去半年校内交易次数、其他二手平台使用频率、常见买卖角色、是否用过到货提醒及智能柜。均可不答，用于解释不同使用路径。</p></div>
+<div class="script"><h3>出声思考</h3><p>“假如出门时下雨，你会先做什么？请说出你的想法。”再举例说明可以谈哪些内容，包括眼前目标、对按钮含义的理解、操作预期和实际结果。<sup>[3]</sup></p></div>
+<div class="script"><h3>探索与做题</h3><p>“先随便逛逛，看看你想做什么。”教学后说明“按自己的习惯做，觉得办好了就点「我做完了」。没把握也能提交，正式题不会显示正误。”</p></div>
+<div class="script"><h3>安静时</h3><p>仅录音已授权且检测过输入时，正式题连续约 45 秒无明显声音再显示文字提醒。两次间隔至少 120 秒，每题最多一次，全程最多三次，可关闭。记录提示时点。</p></div>
+<h2>主动求助时，先暂停，再按需回应 <sup>[5]</sup></h2>
+<table><colgroup><col style="width:23%"><col style="width:45%"><col></colgroup>
+<tr><th>情形</th><th>主试回应</th><th>恢复时由参与者选择</th></tr>
+<tr><td>自行思考或休息</td><td>保持安静，等待对方自行继续。</td><td>未获帮助</td></tr>
+<tr><td>询问题意</td><td>原样重述目标，不解释入口和对错。</td><td>仅重述任务，计帮助</td></tr>
+<tr><td>故障或权限问题</td><td>只处理设备故障，记录影响。</td><td>技术协助，单独统计</td></tr>
+<tr><td>索要操作方法</td><td>告知可以放弃。仍请求时只给一条提示。</td><td>操作提示，记录原话</td></tr>
+</table>
+<div class="box"><b class="purple">题后与结束时　</b>每题问做起来有多容易（1 极难至 7 极易），正式题另问对达成目标的把握（1–5 分）。可补充犹豫之处。<sup>[4,6]</sup> 八题后先做一次 SUS，再按实际操作最多追问两次，例如“你不止一次打开同一件商品。当时想再看看什么？”最后按题勾选想改进的功能并选填意见。</div>
+</main></article>
+
+<article class="measures" data-part="测量、判读与复核"><main>
+<h1>分开看任务结果、帮助和恢复过程</h1>
+<p class="intro">用参与者编号和题号关联资料。每人每题保留一次最终结果。教学与正式题分别统计。遇到超时、中止、未开始和语义待核，逐项标明，不自动补分。</p>
+<div class="grade-scale">
+ <div><b>A　完全成功</b><i>全部条件满足</i></div>
+ <div><b>B　轻微遗漏</b><i>核心目标已达成</i></div>
+ <div><b>C　部分完成</b><i>关键条件仍有误</i></div>
+ <div><b>D　未完成</b><i>没有实质进展</i></div>
+ <div><b>E　主动放弃</b><i>本人选择放弃</i></div>
+</div>
+<p class="rulecap">次要项为 A1 信誉页、B1 成色、C1 停在详情页、C2 收藏。提交前自行改对且全部满足，仍可记 A。</p>
+<figure class="time"><img src="timing.svg" alt="扣除十八秒暂停，操作净用时为五十七秒">
+<figcaption>图 3　计时示意，数字为假设。全程时钟从开始测试计起，单题从开始操作至提交或放弃。教学退回重做时，扣除前次达标至撤销之间的停留。重叠的暂停仅扣一次。</figcaption></figure>
+<h2>先报告人数和分母，再解释行为</h2>
+<table><colgroup><col style="width:18%"><col style="width:43%"><col></colgroup>
+<tr><th>指标</th><th>预设口径</th><th>观察员复核</th></tr>
+<tr><td>独立完成</td><td>读题至提交无重述和操作提示的 A 级人数 / 该题已开始且留存的正式参与者人数。</td><td>未确认帮助者不计独立。技术协助、待核、中止、放弃和未开始另列。</td></tr>
+<tr><td>用时与路径</td><td>独立完成者净用时中位数与范围。首步、返回、达标至提交的间隔。</td><td>出声可能延长操作。对照获准记录解释返回和犹豫。<sup>[3]</sup></td></tr>
+<tr><td>异常恢复</td><td>分情境报告恢复人数 / 触发人数。计异常至恢复的净时长，另列未恢复与求助。</td><td>查首次补救、重试、重复上架与丢稿。模拟故障本身不算操作失误。</td></tr>
+<tr><td>题后评分</td><td>按题报告难易度、完成把握的原分与中位数，注明缺答人数。</td><td>优先回看把握 ≥4 却未完全达标的提交。未勾选改进项不等于满意。</td></tr>
+<tr><td>整体可用性</td><td>SUS 十项各 1–5 分。奇数项减 1，偶数项用 5 减原分，贡献值相加乘 2.5。<sup>[8]</sup></td><td>报告 0–100 分及人数。分数不是百分比。缺题不算总分。</td></tr>
+</table>
+<p class="band"><strong>形成问题清单　</strong>根据原话和行为列出问题、人数、频率、后果及复现情况。保留机判，分歧由第二人复核。研究组评定严重度，0 无问题，1 外观，2 轻微，3 严重，4 必须立即修复。<sup>[9]</sup></p>
+</main></article>
+
+<article class="p5" data-part="授权、汇总、预测试与方法依据"><main>
+<h1>从自愿参加到交付测试记录</h1>
+<p class="intro">先解释课程用途、时间、记录内容、查看权限和退出方式。自愿参加后才采集。原始资料只供研究小组使用，报告中用编号与去标识的摘录。</p>
+<h2>参与者、设备和研究组各自保管什么</h2>
+<div class="checklist">
+<span>1</span><p><b>分别授权。</b>画面和声音各自征求许可，两项均同意才生成带声音的 MP4。仅录应用画面。主动暂停仍录音录像，退至后台停止采集，回到前台再确认继续。可仅留日志。</p>
+<span>2</span><p><b>本机累计。</b>保存后，历次记录按编号写入「下载 / 清闲易刻 / 清闲易刻测试汇总.xlsx」。点「打开所在文件夹」定位，录像按编号存放。共用手机由主试保管，其他使用者可能看到下载文件。</p>
+<span>3</span><p><b>跨设备合并。</b>个人手机用「仅分享本次记录」交付本次 JSON 数据包，获准的录像单独保管。主试从「我的 → 汇总测试记录」多选导入，按编号去重。应用不自动上传。</p>
+<span>4</span><p><b>按版本复核。</b>正式、预测试和中止分开。可读的 4.2、4.3 原始单人表仅作历史。先另存副本再填复判和严重度，以免刷新覆盖。B1 描述、D2 理由存疑时待核。</p>
+</div>
+<div class="box green"><b class="teal">退出与保密　</b>可退出并删除或保留本次记录。避免录到旁人，语音可能识别个人。不拍照，不公开音视频。可凭编号要求删除，研究副本在课程评分结束后 30 天内删除。</div>
+<h2>预测试通过后再招募</h2>
+<div class="cols"><div><h3>单独试跑 1 人</h3>确认题意、提醒强度、异常能否恢复和实际时长。若未能留出问卷时间，先缩短说明、修正卡点，再试跑。</div>
+<div><h3>组员走查边界情形</h3>查漏做一项、读题求助、暂停与超时、拒录及删除。试听真实手机人声，核对多次保存、重复导入和编号关联。</div></div>
+<h2>方法依据</h2>
+<div class="ref"><strong>[1]</strong><p>McCloskey (2014). <a href="https://www.nngroup.com/articles/task-scenarios-usability-testing/">Turn User Goals into Task Scenarios for Usability Testing.</a> Nielsen Norman Group.</p></div>
+<div class="ref"><strong>[2]</strong><p>Faulkner (2003). <a href="https://doi.org/10.3758/BF03195514">Beyond the five-user assumption.</a> <i>Behavior Research Methods, Instruments, &amp; Computers, 35</i>, 379–383.</p></div>
+<div class="ref"><strong>[3]</strong><p>Hertzum, Hansen &amp; Andersen (2009). <a href="https://doi.org/10.1080/01449290701773842">Scrutinising usability evaluation.</a> <i>Behaviour &amp; Information Technology, 28</i>, 165–181.</p></div>
+<div class="ref"><strong>[4]</strong><p>Sauro &amp; Dumas (2009). <a href="https://doi.org/10.1145/1518701.1518946">Comparison of three one-question, post-task usability questionnaires.</a> <i>CHI ’09</i>, 1599–1608.</p></div>
+<div class="ref"><strong>[5]</strong><p>Zhao (2019). <a href="https://userresearch.blog.gov.uk/2019/08/05/advice-for-better-moderated-usability-testing/">Advice for better moderated usability testing.</a> UK Government User Research.</p></div>
+<div class="ref"><strong>[6]</strong><p>Sauro (2013). <a href="https://measuringu.com/measuring-confidence/">Measuring User Confidence in Usability Tests.</a> MeasuringU.</p></div>
+<div class="ref"><strong>[7]</strong><p>Newsom (2024). <a href="https://web.pdx.edu/~newsomj/uvclass/ho_counterbalancing.pdf">Precautions with Within-Subjects Experimental Designs.</a> PSU.</p></div>
+<div class="ref"><strong>[8]</strong><p>Brooke (1996). <a href="https://germanupa.de/sites/default/files/2021-12/brooke1996sus.pdf#page=5">SUS — A Quick and Dirty Usability Scale.</a> <i>Usability Evaluation in Industry</i>, 189–194.</p></div>
+<div class="ref"><strong>[9]</strong><p>Gao, Q. (2026). <i>Evaluation Techniques.</i> HCI2026 课程讲义，PDF 第 22–26、37–43、51–57、67、93 页。</p></div>
+</main></article>
+<script src="../../android/assets/protocol.js"></script>
+<script>
+const {goals,orders}=window.studyProtocol;
+const taskMap={
+ A1:['首页','预约后改期'],B1:['首页','恢复发布'],C1:['首页','建提醒、看双拍'],D1:['首页','一趟取齐'],
+ C2:['首页','调整提醒预算'],D2:['消息','举报与拉黑'],A2:['商品详情','夜间取件'],B2:['首页','设置活动价']
+};
+const track=(ids,round)=>'<div class="seqrow"><strong>第'+round+'轮</strong>'+ids.map(id=>{
+ const key=goals[id][0], [page,name]=taskMap[key];
+ return '<span data-group="'+key[0]+'"><b>'+key+'<small>'+page+'</small></b>'+name+'</span>';
+}).join('')+'</div>';
+document.getElementById('orders').innerHTML=track(orders.X.slice(3,7),'一')+track(orders.X.slice(7),'二');
+const pages=document.querySelectorAll('article');
+const logo='<svg class="mark" viewBox="0 0 28 28"><rect x="0" y="0" width="28" height="28" rx="8" fill="#67286f"/><path d="M5 11L7 6H21L23 11Q21 15 18.5 12Q16 15 14 12Q12 15 9.5 12Q7 15 5 11Z" fill="#fff6e7"/><path d="M7 15V21H21V15M12 21V17H16V21" stroke="#fff6e7" stroke-width="1.8" fill="none"/></svg>';
+pages.forEach((page,i)=>{
+  page.insertAdjacentHTML('afterbegin','<header><div class="wordmark">'+logo+'<b>清闲易刻</b><span>用户测试计划</span></div><span>人机交互设计与评估　/　P4</span></header>');
+  page.insertAdjacentHTML('beforeend','<footer><span>'+page.dataset.part+'</span><b>0'+(i+1)+'　/　0'+pages.length+'</b></footer>');
+});
+</script>
+</body></html>

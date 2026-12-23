@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>清闲易刻 · 设计修订记录</title>
+<style>
+:root{--purple:#67286f;--ink:#352639;--muted:#6b5f6e;--line:#e3dbe4;--tint:#f6f0f7;--green:#17655a;--warm:#8a4718;--grid:1.06fr 1.22fr 2.08fr 1.58fr}
+*{box-sizing:border-box}
+html{scroll-padding-top:15px;color:var(--ink);background:#faf8f7;font:15px/1.7 "Microsoft YaHei","PingFang SC",sans-serif}
+body,p,h1,h2,h3,blockquote{margin:0}
+button,select,input{font:inherit;color:inherit}button,select{cursor:pointer}button,input,select{border:1px solid #d6cbd8;background:#fff;border-radius:9px;min-height:41px;padding:7px 13px}
+button:hover{border-color:var(--purple);color:var(--purple);background:var(--tint)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #986ca1;outline-offset:3px}
+a{color:var(--purple);text-decoration:none}a:hover{text-decoration:underline}
+main{max-width:1392px;margin:auto;padding:0 4vw 36px}
+header{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:24px 0;border-bottom:1px solid var(--line);color:var(--muted)}
+.wordmark{display:flex;align-items:center;gap:11px;font-weight:700;font-size:20px;color:var(--purple);letter-spacing:.03em}
+.wordmark svg{width:32px;height:32px}
+header span,.eyeline,.task,.meta,.grouphead>span{font-variant-numeric:tabular-nums}
+.intro{padding:32px 0 24px;display:grid;grid-template-columns:1.6fr 1fr;gap:6%;align-items:center}
+h1{font-size:clamp(31px,3.2vw,45px);letter-spacing:-.035em;line-height:1.25;margin-bottom:14px}
+.intro p{max-width:740px;color:#534859;font-size:16px}
+.priorities{border-left:2px solid #cdb6d0;padding-left:6%}
+.priorities div{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:14px}
+.priority,.state,.decision>b{white-space:nowrap;font-size:12.5px;font-weight:700;padding:3px 7px;border-radius:5px;line-height:1.4}
+.p0{color:#872f37;background:#f9e7e6}.p1{color:var(--purple);background:#eee2f0}.p2{color:#5c5463;background:#ebe8ec}
+.context{background:#efe8f0;border-radius:10px;padding:14px 19px;color:#5b485d;font-size:14px;overflow-wrap:anywhere}
+.context b{color:var(--purple);margin-right:11px}
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:24px 0 5px;font-size:14px}
+.toolbar input{flex:1;min-width:160px}.toolbar output{margin:0 12px 0 5px;color:var(--purple);font-weight:bold}
+.print{background:var(--purple);color:white;border-color:var(--purple)}
+.group{margin-top:32px}.grouphead{display:flex;align-items:baseline;gap:12px}
+h2{font-size:24px;line-height:1.35}
+.grouphead>span{font-size:13px;color:var(--muted)}
+.purpose{font-size:14px;color:var(--muted);margin:6px 0 13px}
+.labels,.record{display:grid;grid-template-columns:var(--grid);column-gap:2.3%;padding:10px 18px}
+.labels{color:#fff;background:#623466;border-radius:9px 9px 0 0;font-size:14px}
+article{background:#fff;padding:6px 0 10px;border-bottom:1px solid var(--line)}
+article:target{box-shadow:inset 4px 0 0 var(--purple);background:#fdfafd}
+.record{padding-top:13px;padding-bottom:3px;font-size:14px}
+.record>div{min-width:0;overflow-wrap:break-word}
+.meta{display:flex;align-items:center;gap:9px;font-weight:700;font-size:14px}
+h3{margin:5px 0 6px;font-size:16px;line-height:1.5}
+.task{font-size:13px;color:var(--muted)}
+.decision p{margin-top:8px}
+.decision>b{background:#f2eaf3;color:var(--purple);margin-right:7px}
+.state{display:inline-block;margin-right:7px}
+.ok{color:var(--green);background:#e7f4ee}.pending{color:var(--warm);background:#faf0dd}
+.quote{padding:0 18px}.fold{display:flex;align-items:center;padding:0;min-height:30px;background:transparent;border:0;font-size:13px;color:var(--purple)}
+.fold span{display:inline-block;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);margin-left:8px}
+.fold[aria-expanded=true] span{transform:translateY(1px) rotate(225deg)}
+blockquote{background:#f8f6f8;padding:10px 15px;border-left:2px solid #c6abc9;color:#594c5c;font-size:13.5px;white-space:pre-wrap}
+.fold[aria-expanded=false]+blockquote{display:none}
+.mobile-label,.printmark{display:none}
+footer{margin-top:26px;border-top:2px solid #c8b2cb;padding:19px 0 0;font-size:14px;color:var(--muted)}
+footer strong{color:var(--ink);margin-right:8px}
+footer p+p{margin-top:9px}footer small{display:block;overflow-wrap:anywhere;font-size:12px;margin-top:14px}
+#empty{padding:30px 0 6px;color:var(--muted)}
+@media screen and (max-width:980px){
+ .intro{grid-template-columns:1fr;gap:16px}.priorities{padding-left:14px}.labels{display:none}
+ .group{border-top:2px solid #844e88;padding-top:16px}.record{display:block}.record>div{margin:8px 0}
+ .issue{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;align-items:center}
+ .issue h3{margin:0}.issue .task{grid-column:1/-1}.mobile-label{display:inline;color:var(--muted);font-weight:700;margin-right:10px}
+ .context{font-size:13px}header span{font-size:12px}header{padding:18px 0}.intro{padding:22px 0}
+ .toolbar input{flex-basis:100%}.toolbar select{min-width:25%;flex:1}.toolbar output{margin:0 6px 0 0}
+ .toolbar{gap:8px}.toolbar button{padding:5px 10px}.grouphead h2{font-size:20px}.grouphead{justify-content:space-between}
+}
+@media screen and (max-width:480px){
+ .wordmark{font-size:17px;flex-shrink:0}.wordmark svg{width:26px}.wordmark{gap:7px}header span{text-align:right}
+ .toolbar select,.toolbar button{font-size:13px;padding:5px 7px}.toolbar input{font-size:16px}
+ .grouphead{display:block}.intro p{font-size:14px}.priorities div{font-size:13px}.record,.quote{padding-left:12px;padding-right:12px}
+}
+@page{size:A4 portrait;margin:13mm 12mm 12mm}
+@media print{
+ *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ html,body{background:white;color:var(--ink);font-size:9.5pt;line-height:1.52}
+ main{max-width:none;padding:0}.toolbar,#empty,.fold,.mobile-label,header svg{display:none!important}
+ header{padding:0 0 2mm;font-size:9pt}.wordmark{font-size:12pt}
+ .intro{padding:3mm 0 3.5mm;grid-template-columns:1.45fr 1fr;gap:3%}
+ h1{font-size:18pt;margin-bottom:1.5mm}.intro p,.priorities div,.context{font-size:8.6pt;line-height:1.45}
+ .priorities div{margin:1.2mm 0;gap:1.8mm}.priorities{padding-left:3mm}
+ .context{padding:2.2mm 3mm}.group,.group[hidden]{display:block!important;margin:0;break-before:page}
+ .group:first-of-type{break-before:auto;margin-top:4mm}
+ .group:not(:first-of-type) .printmark{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);font-size:9pt;color:var(--purple);font-weight:bold;padding-bottom:3mm;margin-bottom:5mm}
+ .grouphead h2{font-size:14pt}.grouphead>span,.purpose{font-size:8.5pt}.purpose{margin:1.5mm 0 2.4mm}
+ .labels,.record{grid-template-columns:1.03fr 1.1fr 2.15fr 1.58fr;column-gap:2.25%;padding:1.6mm 2mm}
+ .labels{font-size:9pt;border-radius:0}.record{font-size:9pt;line-height:1.46}
+ .meta,.task{font-size:8pt;line-height:1.4}.priority,.state,.decision>b{font-size:7.9pt;padding:1px 4px}
+ .decision>b,.state{margin-right:1.1mm}.decision p{margin-top:1.4mm}
+ article,article[hidden]{display:block!important;break-inside:avoid;padding:1mm 0 2mm}
+ article:target{background:#fff;box-shadow:none}
+ .quote{padding:0 2mm}.quote blockquote,.fold[aria-expanded=false]+blockquote{display:block!important;font-size:8.25pt;line-height:1.45;padding:1.3mm 2mm}
+ .quote blockquote::before{content:'同伴互查原文　';font-weight:bold;color:var(--purple)}
+ .issue h3{font-size:9.5pt;margin:1mm 0;line-height:1.45}
+ footer{margin-top:5mm;padding-top:3mm;font-size:8.7pt;break-inside:avoid}footer small{font-size:8pt;margin-top:2mm}
+}
+.revisions{margin-bottom:34px;color:var(--ink)}
+.rnav,.rhead{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.rhead{justify-content:space-between;padding:8px 0 14px}
+.rhead span{font-size:13px;color:var(--muted)}
+.rhead a{margin-left:14px;text-decoration:underline;text-underline-offset:3px}
+.rnav{padding-bottom:13px;font-size:14px}
+.rnav button{font-weight:600;padding:8px 14px}
+.rnav button[aria-pressed=true]{color:white;background:var(--purple);border-color:var(--purple)}
+.rhead a:hover,.sources a:hover{color:#1f635f}
+.delta{display:grid;grid-template-columns:1.05fr 1.3fr 2.08fr 1.8fr;gap:2.3%;padding:14px 18px;background:white;border-bottom:1px solid var(--line);font-size:14px}
+.delta span:first-child{font-weight:700;color:var(--purple)}
+.delta span small{display:block;color:var(--muted);font-size:12px;font-weight:500}
+.delta span:last-child{color:var(--green)}
+.delta.before{padding-block:10px;background:#edf3ef;border-radius:9px 9px 0 0}
+.delta.before b{color:#30584e}
+.delta[hidden]{display:none}
+.rkey{font-size:14px;color:var(--muted);padding:12px 1px 0}
+.rkey strong{color:var(--purple)}
+.sources{display:flex;gap:7px 18px;flex-wrap:wrap;margin:16px 0 0;font-size:13.5px;align-items:baseline}
+.sources a{text-decoration:underline;text-underline-offset:3px}
+@media screen and (max-width:980px){
+ .delta.before{display:none}
+ .delta{grid-template-columns:1fr;gap:8px;padding:13px 15px}
+ .delta span:first-child{font-size:16px}
+ .delta span small{margin-left:14px;display:inline}
+ .delta span:nth-child(n+2)::before{font-weight:700;content:attr(data-title);margin-right:8px;color:var(--muted)}
+ .rhead a{margin-left:0;margin-right:12px}
+ .rhead{gap:5px}
+ .rnav{gap:6px}.rnav button{padding:6px 10px;font-size:13px}
+}
+@media print{
+ .rnav,.rhead a{display:none}
+ .revisions{break-after:page;margin-bottom:0}
+ .delta,.delta[hidden]{display:grid;font-size:9pt;line-height:1.48;gap:2.25%;padding:1.7mm 2mm;break-inside:avoid}
+ .delta span small,.rhead span{font-size:8.2pt}
+ .rhead{padding:1mm 0 3mm}
+ .rhead h2{font-size:12pt}
+ .delta.before{padding:1.6mm 2mm;border-radius:0}
+ .rkey,.sources{font-size:8.4pt;line-height:1.55;padding-top:1.7mm}
+ .sources{margin:0;gap:1mm 3mm}
+ .context{margin-bottom:3mm}
+ .group:first-of-type .printmark{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);font-size:8.5pt;padding-bottom:2mm;margin-bottom:2mm}
+ footer{break-before:page}
+}
+</style>
+</head>
+<body>
+<main>
+<header><div class="wordmark"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="#67286f"/><path d="M7 13l2-5h14l2 5c0 3-4 4-6 1-1 3-5 3-6 0-2 3-6 2-6-1Z" fill="#fff"/><path d="M9 18v5h14v-5m-9 0v5" stroke="#fff" fill="none" stroke-width="2" stroke-linejoin="round"/></svg>清闲易刻</div><span>P4　/　交互设计迭代　·　原型 4.4.0</span></header>
+<div class="intro">
+<div><h1>设计修订记录</h1><p>围绕教学前的第一步、交易意外和完成判断，调整测试流程和记录方式。下表列出十项设计及复查方法，实际效果待参与者测试。</p></div>
+<div class="priorities">
+<div><span class="priority p0">P0</span>优先保护交易决定，减少误操作</div>
+<div><span class="priority p1">P1</span>改善理解与反馈，统一测试口径</div>
+<div><span class="priority p2">P2</span>补充场景信息，评估可选功能</div>
+</div></div>
+<div class="revisions" id="updates">
+<div class="rhead"><h2>本轮测试设计</h2><span>4.4.0　／　10 项　<a href="#review">前期 14 条互查</a><a href="#verification">核验范围</a></span></div>
+<nav class="rnav" aria-label="筛选本轮修订"><button type="button" data-topic="all" aria-pressed="true">全部 10</button>
+<button type="button" data-topic="start" aria-pressed="false">探索与背景 2</button>
+<button type="button" data-topic="tasks" aria-pressed="false">任务与评分 3</button>
+<button type="button" data-topic="voice" aria-pressed="false">口述与反馈 3</button>
+<button type="button" data-topic="review" aria-pressed="false">人工复核 2</button></nav>
+<div class="delta before"><b>修改事项</b><b>原有局限</b><b>本轮设计</b><b>如何复查</b></div>
+<div class="delta" data-group="start" id="change-01"><span>01　先自由逛，再教学<small>首个动作 · 计划第 2 页</small></span><span data-title="原先">首次操作就跟着教学走，难以判断入口是否好找。</span><span data-title="本轮">练习出声后，可自由探索最多 60 秒，再选填对「帮我找」的理解。探索结束后重置练习环境。</span><span data-title="复查">查看第一个动作和到过的页面。未点入口，不能直接推断没看见。</span></div>
+<div class="delta" data-group="start" id="change-02"><span>02　补充使用背景<small>授权页 · 计划第 4 页</small></span><span data-title="原先">只有校内交易次数，难以理解不同的操作习惯。</span><span data-title="本轮">保留近半年校内交易次数，另问平台使用频率、通常角色、到货提醒和自取柜经验。五项均可不答。</span><span data-title="复查">核对跳过与明确选择「从未」可区分。背景用于理解个案，不作小组间推断。</span></div>
+<div class="delta" data-group="tasks" id="change-03"><span>03　把两次意外放进原题<small>A1、B1 · 计划第 3 页</small></span><span data-title="原先">只测预约、上架成功的正常流程。</span><span data-title="本轮">A1 初约 19:00，摊主临时要求改到 19:30。B1 首次发布时模拟断网，保留草稿供重试。正式题仍共八道。</span><span data-title="复查">查触发、首次补救、求助、恢复用时。核对改约对象、草稿和重复上架。分母只计实际遇到异常的人。</span></div>
+<div class="delta" data-group="tasks" id="change-04"><span>04　一次面交取两件<small>D1 · 计划第 3 页</small></span><span data-title="原先">收藏风扇和询问验货，无法验证同摊合并预约。</span><span data-title="本轮">给出 60 元买风扇和加湿器、今天只跑一趟的情境，不指定入口。观察能否找到同一摊位并合并预约。</span><span data-title="复查">A01 摊两件共 55 元，须为同一笔已确认的今日面交。分两笔或只加入待选均未达标。</span></div>
+<div class="delta" data-group="tasks" id="change-05"><span>05　分开记录结果和帮助<small>逐题 · 计划第 5 页</small></span><span data-title="原先">只记通过或失败，漏做一项和没有行动难以区分。</span><span data-title="本轮">A 完全成功，B 仅漏次要项，C 部分完成，D 无实质进展，E 本人放弃。另列中止及未开始，保留改错记录。</span><span data-title="复查">A1 只漏看信誉记 B。读题起记录求助，重述和操作提示都算帮助。技术协助单列，帮助未确认不算独立。</span></div>
+<div class="delta" data-group="review" id="change-06"><span>06　给语义判断留出复核<small>B1、D2 · 计划第 5–6 页</small></span><span data-title="原先">用关键词判断自由表述，容易漏掉同义词或否定句。</span><span data-title="本轮">保留机器判定，存疑的封面折角说明、站外交易举报标为待核。研究组另存表格副本，单独填写复判。</span><span data-title="复查">只用获准保留的证据。记下题号、时点和判断理由，缺证据填无法核实，分歧交第二人。</span></div>
+<div class="delta" data-group="voice" id="change-07"><span>07　提醒出声，避免提示操作<small>正式题 · 计划第 4 页</small></span><span data-title="原先">全程缺少口述时，很难还原选择原因。</span><span data-title="本轮">仅在录音获准且检测到过输入时，连续约 45 秒安静才显示出声提醒。两次至少间隔 120 秒，每题最多一次，全程最多三次，可关。</span><span data-title="复查">记录触发和关闭时点。核对拒录时不会出现提醒。音量无法判断是否在思考。</span></div>
+<div class="delta" data-group="voice" id="change-08"><span>08　补充整体可用性量表<small>SUS · 计划第 5 页</small></span><span data-title="原先">每题难易度与把握度无法概括对整个应用的感受。</span><span data-title="本轮">任务结束后，先填一次十题 SUS，再做回顾。每题 1–5 分，奇数题减 1，偶数题用 5 减原分，合计乘 2.5。</span><span data-title="复查">缺题不算总分。完整作答者报告 0–100 分与人数，不换算成满意百分比。</span></div>
+<div class="delta" data-group="voice" id="change-09"><span>09　根据实际操作追问<small>回顾 · 计划第 4 页</small></span><span data-title="原先">只能按功能提建议，容易忘记当时为什么回退或重试。</span><span data-title="本轮">从实际记录选取最多两个片段，询问当时的意图与预期。保留逐题功能多选、文字建议和整体意见。</span><span data-title="复查">追问要能对应发生过的事件。允许跳过，不把空白意见解释为满意。</span></div>
+<div class="delta" data-group="review" id="change-10"><span>10　逐项评估严重度<small>问题复核 · 计划第 5 页</small></span><span data-title="原先">原互查的处理顺序和严重度分歧容易混在一起。</span><span data-title="本轮">按问题关联观察、原话、人数和影响，考虑频率、后果与重复性，研究组人工评定 0–4 级。</span><span data-title="复查">保留不同意见和证据，区分一个人多次遇到与多人遇到。勿将 P0–P2 当作严重度。</span></div>
+<p class="rkey"><strong>时间与题序　</strong>预计 25–28 分钟。开始后读题、操作和问卷都计时，暂停及后台时间另计。25 分钟提醒，26 分钟结束任务阶段，30 分钟保存进度。第一轮 A1、B1、C1、D1，第二轮 C2、D2、A2、B2。练习、疲劳和题目难度都可能影响表现。</p>
+<p class="rkey"><strong>累计导出　</strong>同一手机按编号更新「下载 / 清闲易刻 / 清闲易刻测试汇总.xlsx」。录像按编号单独存放。跨手机时，个人只分享本次 JSON 记录与获准的录像。主试从「我的 → 汇总测试记录」多选导入数据包，按编号去重。共用手机请由主试保管，其他使用者可能看到下载目录。</p>
+<p class="rkey"><strong>沿用 4.3 的设计　</strong>教学可回退，纠错提示给出目标值。「帮我找」先解释再突出入口。正式题保留信誉核对、指定详情页提交、修改原提醒和原价保护。举报从消息页开始，夜间取件从商品详情开始。毕业集市联动搜索与筛选，可切换摊位和商品视图。</p>
+<div class="sources"><strong>研究材料</strong><a href="用户测试计划.pdf">用户测试计划 · 六页</a><a href="本轮优化简报.pdf">本轮优化简报 · 一页</a><a href="https://germanupa.de/sites/default/files/2021-12/brooke1996sus.pdf#page=5">Brooke 的 SUS 量表</a><span>HCI2026《Evaluation Techniques》讲义</span></div>
+<div class="sources"><strong>设计参考</strong><a href="https://www.nngroup.com/articles/task-scenarios-usability-testing/">情境任务写法</a><a href="https://www.w3.org/WAI/WCAG22/Understanding/error-suggestion.html">纠错建议</a><a href="https://baymard.com/research-articles/how-to-design-applied-filters">已选筛选条件</a><a href="https://news.hebtu.edu.cn/a/2025/06/03/9AD54A1557D244DEA5004CD2B3D7CA38.html">校园毕业集市</a><a href="https://www.mercari.com/us/help_center/topics/listing/guides/how-to-bundle-on-mercari/">同一卖家的多件合单</a><a href="https://web.pdx.edu/~newsomj/uvclass/ho_counterbalancing.pdf">固定题序的局限</a></div>
+</div>
+<div class="context" id="review"><b>同伴互查 · 原始记录</b>苗雨涵、唐子轩、赵子怡的启发式互查，按设计方会后核对稿保留原始观察。检查包冻结于 2026 年 11 月 29 日，12 月 9 日补充核对。KT 表示原设计任务，T1–T3 为教学，A1–D2 为正式题。</div>
+<nav class="toolbar" aria-label="筛选修订记录">
+<input type="search" id="query" aria-label="搜索问题编号或内容" placeholder="搜索编号、问题或原文">
+<select id="task" aria-label="选择任务"><option value="">全部任务</option><option>KT1</option><option>KT2</option><option>KT3</option><option>KT4</option></select>
+<select id="priority" aria-label="选择优先级"><option value="">优先级</option><option>P0</option><option>P1</option><option>P2</option></select>
+<select id="decision" aria-label="选择决定"><option value="">全部决定</option><option>采纳</option><option>部分采纳</option><option>暂缓</option></select>
+<output id="count" aria-live="polite">14 / 14 条</output>
+<button type="button" id="reset">重置</button><button type="button" id="toggle">展开原文</button><button type="button" class="print" id="print">打印全部</button>
+</nav>
+<p id="empty" hidden>没有符合条件的记录。请更换关键词或重置筛选。</p>
+<section class="group"><div class="printmark">清闲易刻　/　设计修订记录　·　4.4.0 <span>同伴互查　1 / 4</span></div><div class="grouphead"><h2>筛选商品与约定时间</h2><span>CI-01 — CI-04</span></div><p class="purpose">T1 从找到合适的上册开始，到收到今晚 20:00 的确认。观察买家如何判断价格、身份和约定是否生效。</p><div class="labels"><b>问题与任务</b><b>可能后果</b><b>决定、理由与修改</b><b>检查方式</b></div><article id="CI-01" data-prio="P0" data-decision="采纳" data-task="KT1 发现与筛选">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-01" aria-label="定位 CI-01">CI-01</a><span class="priority p0">P0</span></div><h3>让预算与结果同步</h3><div class="task">KT1 发现与筛选</div></div>
+<div><span class="mobile-label">可能后果</span>买家可能把符合预算的教材误判为超价，或以为集市里没有合适的书。</div>
+<div class="decision"><b>采纳</b>固定的快捷价和输入框会给出两种上限，尤其容易影响无结果后的判断。<p><span class="state ok">已实现</span>移除固定的 15 元快捷条件。结果区同步显示实际最高价、距离和件数。</p></div>
+<div><span class="mobile-label">检查方式</span>搜“高等数学”，把上限从 15 元改为 30 元。核对摘要和件数，再检查 25 元的上册是否重新出现。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-01" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-01">目前看到的情况  搜索页最高价可填 ¥30，但快捷条件仍写“只看 ¥15 内”；当前结果数为 1，商品卡价格为 ¥25。筛选条件、按钮文案和结果之间存在不一致。对方提到的“放宽价格后仍显示 ≤¥15”路径，本轮未能复现。</blockquote></div>
+</article><article id="CI-02" data-prio="P0" data-decision="采纳" data-task="KT1 筛选 · KT2 信任">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-02" aria-label="定位 CI-02">CI-02</a><span class="priority p0">P0</span></div><h3>在比较时说明认证范围</h3><div class="task">KT1 筛选 · KT2 信任</div></div>
+<div><span class="mobile-label">可能后果</span>买家可能先联系再核实身份，或把学校认证误当作商品质量担保。</div>
+<div class="decision"><b>采纳</b>对比商品时就需要身份线索。评级还要能追溯到交易和评价记录。<p><span class="state ok">已实现</span>结果卡显示校内认证。搜索结果说明仅核验身份，详情展示信誉分与评价依据。</p></div>
+<div><span class="mobile-label">检查方式</span>T1 练习，A1 独立查看。核对首次打开信誉页时点与所属商品。若另行访谈，请其区分徽章与星级。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-02" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-02">目前看到的情况  搜索结果卡片没有直接显示校内认证标识；商品详情页提供“校内已认证”和评价，信誉说明页也写明认证只代表身份核验。信息可查到，但需离开比较列表继续打开页面。</blockquote></div>
+</article><article id="CI-03" data-prio="P1" data-decision="部分采纳" data-task="KT2 信任与面交">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-03" aria-label="定位 CI-03">CI-03</a><span class="priority p1">P1</span></div><h3>保留可编辑的面交时间</h3><div class="task">KT2 信任与面交</div></div>
+<div><span class="mobile-label">可能后果</span>默认时间若难以辨认，买家可能误发预约。过早合并步骤也可能跳过必要核对。</div>
+<div class="decision"><b>部分采纳</b>原型能改成 20:00，暂不采纳“时间不可编辑”的判断。流程长短需用实际动作评估。<p><span class="state pending">保留，待复核</span>日期可选，时、分分别滚动选择，也可点选常用时段。动作统计遵循 CI-12 的统一规则。</p></div>
+<div><span class="mobile-label">检查方式</span>在 T1 对照参与者选择的日期、时间和确认卡，另记改时次数、折返以及是否求助。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-03" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-03">目前看到的情况  会中对照的状态图中，面交时间是可编辑的 time input，本轮将 18:30 改为 20:00。多页面不等于操作过多，现有材料没有任务耗时或用户操作测试。</blockquote></div>
+</article><article id="CI-04" data-prio="P1" data-decision="暂缓" data-task="KT2 信任与面交">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-04" aria-label="定位 CI-04">CI-04</a><span class="priority p1">P1</span></div><h3>核对面交进度的阶段数</h3><div class="task">KT2 信任与面交</div></div>
+<div><span class="mobile-label">可能后果</span>若同一笔预约出现两套进度，双方可能对是否已约好产生分歧。</div>
+<div class="decision"><b>暂缓</b>冻结版只复现三阶段。缺少原截图与入口，暂缓按“四阶段错误”重做进度条。<p><span class="state pending">保留，待复核</span>沿用待确认、待交接、已完成三个节点，把取消作为独立结果。保留版本差异记录。</p></div>
+<div><span class="mobile-label">检查方式</span>沿预约、消息和交接入口查看同一笔订单，对照当前节点与下一步。若发现差异，留存版本、截图和入口。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-04" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-04">目前看到的情况  当前状态图显示“面交进度 1/3”及“待确认、待交接、已完成”三个状态，未见同页四阶段或第三套进度模型。</blockquote></div>
+</article></section><section class="group"><div class="printmark">清闲易刻　/　设计修订记录　·　4.4.0 <span>同伴互查　2 / 4</span></div><div class="grouphead"><h2>交接角色与错误恢复</h2><span>CI-05 — CI-07</span></div><p class="purpose">T1 在约定确认处结束。A1 测试改期，交接码与取消另做路径走查，避免把未触发的分支算作已通过测试。</p><div class="labels"><b>问题与任务</b><b>可能后果</b><b>决定、理由与修改</b><b>检查方式</b></div><article id="CI-05" data-prio="P0" data-decision="采纳" data-task="KT2 信任与面交">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-05" aria-label="定位 CI-05">CI-05</a><span class="priority p0">P0</span></div><h3>分清出示与核验的角色</h3><div class="task">KT2 信任与面交</div></div>
+<div><span class="mobile-label">可能后果</span>同一人同时看到出示码和输入框，可能把自己的码填回去，误以为交接完成。</div>
+<div class="decision"><b>采纳</b>交接动作依赖当前身份，角色标签与可执行动作必须对应。<p><span class="state ok">已实现</span>买家出示交接码，卖家在单独的核验界面输入。模拟对方确认的操作与本人动作区分显示。</p></div>
+<div><span class="mobile-label">检查方式</span>分别走买家与卖家路径。先输错码再更正，核对失败时订单仍待交接、成功时只完成一次。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-05" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-05">目前看到的情况  同一交接页面同时提示“买家向摊主出示”验证码，并显示验证码输入框和“确认交接”按钮。文字说清了角色，但角色对应的动作并未分开。</blockquote></div>
+</article><article id="CI-06" data-prio="P0" data-decision="采纳" data-task="KT2 信任与面交">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-06" aria-label="定位 CI-06">CI-06</a><span class="priority p0">P0</span></div><h3>先给改期机会，再确认取消</h3><div class="task">KT2 信任与面交</div></div>
+<div><span class="mobile-label">可能后果</span>想换个时间的买家可能误撤预约，双方需重新协调。</div>
+<div class="decision"><b>采纳</b>原截图支持调整操作层级，无法据此认定改期入口超出首屏。应优先保护已有约定。<p><span class="state ok">已实现</span>突出改期选项，弱化取消操作。最终取消前说明后果，并要求再次确认。</p></div>
+<div><span class="mobile-label">检查方式</span>从已确认的预约进入取消流程，再选择保留或改期，检查原订单仍在。另测确认取消后的结果。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-06" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-06">目前看到的情况  “确认取消”使用高强调实心按钮，“重新商量时间”为次级按钮，二者均在当前屏内可见。当前截图不支持“主要替代操作可能低于首屏”的描述。</blockquote></div>
+</article><article id="CI-07" data-prio="P0" data-decision="采纳" data-task="KT2 面交 · KT3 发布">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-07" aria-label="定位 CI-07">CI-07</a><span class="priority p0">P0</span></div><h3>区分取消、上架与交接完成</h3><div class="task">KT2 面交 · KT3 发布</div></div>
+<div><span class="mobile-label">可能后果</span>“已履约”会让卖家把刚上架的商品当作已售，或误以为取消的预约仍需赴约。</div>
+<div class="decision"><b>采纳</b>同一图章掩盖了三个互斥结果。用户需要据此决定下一步。<p><span class="state ok">已实现</span>取消和上架分别显示各自结果。只有实际走完模拟交接后，订单才进入已完成状态。</p></div>
+<div><span class="mobile-label">检查方式</span>逐一核对取消结果、发布成功页和已完成订单，检查标题、状态与列表一致。T2 另记参与者如何判断发布成功。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-07" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-07">目前看到的情况  取消页面正文表示预约已取消或作废，发布成功页面表示商品已上架，但两处图章都用“已履约”表达，状态含义与页面结果不符。</blockquote></div>
+</article></section><section class="group"><div class="printmark">清闲易刻　/　设计修订记录　·　4.4.0 <span>同伴互查　3 / 4</span></div><div class="grouphead"><h2>生成草稿与卖家定价</h2><span>CI-08 — CI-11</span></div><p class="purpose">T2 用示例图和模拟草稿发布下册。观察卖家能否注明“有笔记”、坚持自定的 26 元，并在改错时找回旧稿。</p><div class="labels"><b>问题与任务</b><b>可能后果</b><b>决定、理由与修改</b><b>检查方式</b></div><article id="CI-08" data-prio="P1" data-decision="部分采纳" data-task="KT3 卖家发布">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-08" aria-label="定位 CI-08">CI-08</a><span class="priority p1">P1</span></div><h3>让生成稿可核对、可修改</h3><div class="task">KT3 卖家发布</div></div>
+<div><span class="mobile-label">可能后果</span>若编辑入口不清楚，卖家可能照搬缺少瑕疵说明的草稿或接受不合意的价格。</div>
+<div class="decision"><b>部分采纳</b>已有编辑入口，暂不认定原版禁止修改。仍需检验参与者能否发现入口、识别改动是否保留。<p><span class="state pending">保留，待复核</span>保留商品名、描述和售价编辑，发布前展示预览，允许返回修改。</p></div>
+<div><span class="mobile-label">检查方式</span>在 T2 修改为“有笔记”和 26 元，返回再进入预览。逐项对照最终商品与最后一次修改。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-08" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-08">目前看到的情况  AI 草稿页明确标注“可编辑”，并提供“编辑草稿与售价”入口；进入编辑页后商品名和价格输入框可修改。当前状态图中未见“Reviewed Description”或缺少编辑入口。</blockquote></div>
+</article><article id="CI-09" data-prio="P0" data-decision="采纳" data-task="KT3 卖家发布">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-09" aria-label="定位 CI-09">CI-09</a><span class="priority p0">P0</span></div><h3>允许恢复重新生成前的草稿</h3><div class="task">KT3 卖家发布</div></div>
+<div><span class="mobile-label">可能后果</span>生成新稿后如果找不到旧稿，卖家可能丢失手工补充的说明并重复录入。</div>
+<div class="decision"><b>采纳</b>原版没有可见的恢复入口，后台数据丢失尚未得到证实。先解决用户能否找回编辑结果。<p><span class="state ok">已实现</span>重新生成前保存本地版本，提供草稿历史和恢复入口。历史随本地草稿保留。</p></div>
+<div><span class="mobile-label">检查方式</span>在草稿中添加独特短语并改价，重新生成再恢复旧稿。检查描述与价格，记录任何未恢复的字段。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-09" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-09">目前看到的情况  重新生成后的页面未提供版本对比、历史选择或恢复入口，因此用户难以回到旧稿；但当前生成流程是固定模拟，无法证明后台真的覆盖并丢失原内容。</blockquote></div>
+</article><article id="CI-10" data-prio="P2" data-decision="暂缓" data-task="KT3 卖家发布">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-10" aria-label="定位 CI-10">CI-10</a><span class="priority p2">P2</span></div><h3>暂缓拆分生成与估价服务</h3><div class="task">KT3 卖家发布</div></div>
+<div><span class="mobile-label">可能后果</span>只想润色描述的卖家可能受估价影响。增加两个调用入口也可能让发布更复杂。</div>
+<div class="decision"><b>暂缓</b>目前没有证据表明合并调用妨碍发布，先观察用户是否主动跳过其中一项。<p><span class="state pending">待后续评估</span>本轮保留组合建议、手动填写和自主定价。后续根据观察决定是否增加单独生成或关闭选项。</p></div>
+<div><span class="mobile-label">检查方式</span>在 T2 记录保留文字但调整价格的行为。另问哪些建议有用，区分想单独调用与只想改价。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-10" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-10">目前看到的情况  当前流程把描述和估价放入同一建议流程，同时允许用户手动填写。检查包未要求两项服务必须拆分，也没有证据表明组合调用阻碍发布。</blockquote></div>
+</article><article id="CI-11" data-prio="P1" data-decision="采纳" data-task="KT3 卖家发布">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-11" aria-label="定位 CI-11">CI-11</a><span class="priority p1">P1</span></div><h3>在估价旁提示样本有限</h3><div class="task">KT3 卖家发布</div></div>
+<div><span class="mobile-label">可能后果</span>卖家可能将少量成交记录给出的区间理解成可靠市价，忽略商品自身差异。</div>
+<div class="decision"><b>采纳</b>价格数字比解释入口更显眼，样本限制应随价格一起出现。<p><span class="state ok">已实现</span>在估价旁注明同校近 30 天仅 3 笔成交，提示小样本仅供参考，可查模拟成交价。</p></div>
+<div><span class="mobile-label">检查方式</span>在 T2 观察参与者是否查看依据。结束后询问价格如何得出、是否适用于自己的书，不以最终售价代替理解。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-11" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-11">目前看到的情况  估价卡显示 ¥22–28、同校 3 笔记录、日期范围和“为什么这样建议”入口，来源有一定可追溯性；界面没有直接提示样本较少、估价置信度有限。</blockquote></div>
+</article></section><section class="group"><div class="printmark">清闲易刻　/　设计修订记录　·　4.4.0 <span>同伴互查　4 / 4</span></div><div class="grouphead"><h2>发布成本与毕业季曝光</h2><span>CI-12 — CI-14</span></div><p class="purpose">T2 练习上架，T3 练习新货提醒。正式题 B2 检查改价和撤摊，C1、C2 检查提醒的创建与调整，D1 检查同摊两件能否一次取齐。</p><div class="labels"><b>问题与任务</b><b>可能后果</b><b>决定、理由与修改</b><b>检查方式</b></div><article id="CI-12" data-prio="P1" data-decision="采纳" data-task="KT3 卖家发布">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-12" aria-label="定位 CI-12">CI-12</a><span class="priority p1">P1</span></div><h3>按主动操作核算发布成本</h3><div class="task">KT3 卖家发布</div></div>
+<div><span class="mobile-label">可能后果</span>把三个概念阶段等同于三次点击，会误判发布难度，也让不同观察员计数不一致。</div>
+<div class="decision"><b>采纳</b>检查包中的动作序列与上限冲突。本轮按目标达成判断成败，单独报告操作成本。<p><span class="state ok">口径已更新</span>每次控件激活或一次字段修改提交计 1 次，合并同一操作的重复事件。滚动、自动跳转、重生成和恢复分列。</p></div>
+<div><span class="mobile-label">检查方式</span>选同一段 T2 日志与录屏，让两名组员按规则独立计数，逐项核对差异。主路径和纠错路径分别汇总。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-12" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-12">目前看到的情况  发布成功标准写“发布不超过 3 步”，同一检查包的预期操作序列却列出 5 项动作。页面数或状态数不能代替用户实际操作数。</blockquote></div>
+</article><article id="CI-13" data-prio="P1" data-decision="采纳" data-task="KT3 卖家发布">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-13" aria-label="定位 CI-13">CI-13</a><span class="priority p1">P1</span></div><h3>移除内部编号，复核可访问性</h3><div class="task">KT3 卖家发布</div></div>
+<div><span class="mobile-label">可能后果</span>内部编号占用标题空间，可能让读屏用户先听到无关内容，或挤压窄屏信息。</div>
+<div class="decision"><b>采纳</b>移除编号不影响任务。对大字和读屏的实际影响仍需专项测试。<p><span class="state pending">部分实现</span>面向用户的草稿标题去掉 S25 等内部标识。窄屏、大字号和读屏可用性留作专项复核。</p></div>
+<div><span class="mobile-label">检查方式</span>在窄屏和放大字体下检查标题、输入与主要操作。再用 TalkBack 核对顺序及错误、保存结果的播报。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-13" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-13">目前看到的情况  AI 草稿页标题显示内部状态码 S25；在当前展示尺寸下主要操作可见。现有材料没有小屏、放大或辅助技术测试，不能把受影响结论写成已测事实。</blockquote></div>
+</article><article id="CI-14" data-prio="P2" data-decision="采纳" data-task="KT4 毕业季曝光">
+<div class="record">
+<div class="issue"><div class="meta"><a href="#CI-14" aria-label="定位 CI-14">CI-14</a><span class="priority p2">P2</span></div><h3>让毕业季活动期限和参与状态可见</h3><div class="task">KT4 毕业季曝光</div></div>
+<div><span class="mobile-label">可能后果</span>卖家可能错过曝光窗口，或不确定自己的商品是否已进入专区。</div>
+<div class="decision"><b>采纳</b>活动期和参与结果直接影响卖家是否需要继续操作，适合就地显示。<p><span class="state ok">已实现</span>专区标明 6 月 1 日至 30 日的模拟活动期。摊位展示撤摊时点，卖家开启活动后单独设价。</p></div>
+<div><span class="mobile-label">检查方式</span>检查 B2 更新后的活动价、原价与撤摊日。D1 核对两件商品的总价与共同的面交预约。另行走查撤摊筛选。</div>
+</div>
+<div class="quote"><button type="button" aria-expanded="false" aria-controls="o-CI-14" class="fold">同伴互查原文<span aria-hidden="true"></span></button><blockquote id="o-CI-14">目前看到的情况  毕业季专区展示主题与商品，但未显示活动起止日期、剩余时间或商品是否已加入专区，用户难以判断曝光窗口。</blockquote></div>
+</article></section>
+<footer id="verification">
+<h2>核验范围与待验证事项</h2>
+<p><strong>研究范围</strong>教学 3 道、19 个节点，正式 2 轮共 8 道。交易均从 6 月 28 日的模拟场景开始，使用 500 件示例商品。正式题只提供目标，按提交时的状态及过程记录判定。未触发的分支由组员另行走查。</p>
+<p><strong>复核路径</strong>总表含 14 张工作表。按编号和题号，从「任务汇总」下查「任务」「路径」「异常恢复」和「事件」，再对照「暂停」「访谈」及获准录像。先另存副本，再填写「逐题复判」「问题复核」，避免刷新时覆盖人工批注。预测试、正式和中止分别查看。应用可读取的 4.2 和 4.3 原始单人表仅作历史记录，不计入新版统计。</p>
+<div class="device-check">
+<p><strong>Android 15 验证 · 4.4.0</strong>在 API 35 模拟器上跑通自由探索、3 道教学、8 道正式题、SUS、追问与逐题反馈。核对了 A1 改期、B1 断网重试、D1 同摊两件合并预约和两道指定起始页。另测读题求助、暂停后提前结束、仅留日志和文件夹定位。</p>
+<p><strong>时间与录制</strong>用加速时钟检查第 25 分钟提醒、第 26 分钟转问卷和第 30 分钟保存。限时中止时保留已答选项，缺题不生成 SUS 总分。录屏样本含 H.264 画面和 AAC 音轨，使用模拟器测试音。实际完成时长、手机收音和边操作边说的负担仍需真人预测试确认。</p>
+<p><strong>累计导出</strong>验证 3 份旧版记录、1 份完整流程、1 份导入样例及 2 份提前结束或限时记录。重复导入同一编号未增加记录。安装签名版后重新导出，14 张工作表的内容一致，7 个编号合计 2,318 条事件。验证记录仅用于检查功能，未写入交付模板。</p>
+</div>
+<p><strong>优先级与严重度</strong>P0–P2 是前期处理顺序。互查稿对 CI-06 记载 1 分与 3 分，对 CI-11 记载 1 分与 2 分，严重度汇总也与逐项编号不一致。保留原分歧，待组内复核后再统计 0–4 分分布。</p>
+<p><strong>验证边界</strong>“已实现”指 4.4.0 原型具备对应界面或操作。身份、评价、交接、估价、到货和活动均使用本地模拟数据。输入示例与测试过程用于检查交互，无法验证交易安全、真实估价质量或线上转化率。</p>
+<small>前期 14 条原始观察摘自《P3_Phase2_清闲易刻问题清单_设计方会后回应与修复思路.docx》中各条“目前看到的情况”。任务范围对照 P2 用户任务与需求分析及 P4 用户测试计划。<a href="#updates">回到本轮测试设计</a></small>
+</footer>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+for(const option of document.querySelectorAll('.rnav button'))option.addEventListener('click',()=>{
+  for(const other of document.querySelectorAll('.rnav button'))other.setAttribute('aria-pressed', String(option===other));
+  for(const change of document.querySelectorAll('.delta[data-group]'))change.hidden=option.dataset.topic!=='all' && change.dataset.group!==option.dataset.topic;
+});
+const rows=Array.from(document.querySelectorAll('article'));
+const folds=rows.map(row=>row.querySelector('.fold'));
+const groups=Array.from(document.querySelectorAll('.group'));
+const fields=['query','task','priority','decision'].map(byId);
+function filterRows(){
+ const [q,t,p,d]=fields.map(c=>c.value.trim());
+ let visible=0;
+ for(const row of rows){
+   const match=row.textContent.toLowerCase().includes(q.toLowerCase())&&row.dataset.task.includes(t)&&(!p||row.dataset.prio===p)&&(!d||row.dataset.decision===d);
+   row.hidden=!match;
+   if(match)visible++;
+ }
+ for(const group of groups)group.hidden=!group.querySelector('article:not([hidden])');
+ byId('count').textContent=visible+' / '+rows.length+' 条';
+ byId('empty').hidden=visible!==0;
+ updateFolds();
+}
+function visibleFolds(){return folds.filter(b=>!b.closest('article').hidden)}
+function expanded(b){return b.getAttribute('aria-expanded')==='true'}
+function updateFolds(){
+ const shown=visibleFolds();
+ byId('toggle').disabled=!shown.length;
+ byId('toggle').textContent=shown.length&&shown.every(expanded)?'收起原文':'展开原文';
+}
+for(const b of folds)b.addEventListener('click',()=>{b.setAttribute('aria-expanded',String(!expanded(b)));updateFolds()});
+for(const c of fields)c.addEventListener('input',filterRows);
+byId('toggle').onclick=()=>{const list=visibleFolds(),toggle=!list.every(expanded);for(const b of list)b.setAttribute('aria-expanded',String(toggle));updateFolds()};
+byId('reset').onclick=()=>{fields.forEach(c=>c.value='');filterRows()};
+byId('print').onclick=()=>window.print();
+filterRows();
+</script>
+</body>
+</html>
