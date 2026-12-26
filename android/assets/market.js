@@ -607,7 +607,7 @@
   }
   function home() {
     const [active, sold] = sales();
-    const pending = tickets().filter(([,o])=>['pending','ready','change'].includes(o.stage)&&!window.campusStation.expired(o));
+    const pending = activeTickets();
     const pickup = pending.find(([,o])=>o.mode==='自提');
     const actions = [
       ['station','box','自取柜','violet'],
@@ -797,6 +797,8 @@
   }
   // Every piece is locked by the same appointment. Read one entry per ticket after JSON reload.
   const tickets=()=>Object.entries(db.orders).filter(([id,o])=>!o.ids||o.ids[0]===id);
+  const inProgress=o=>['pending','ready','change'].includes(o.stage)&&!window.campusStation.expired(o);
+  const activeTickets=()=>tickets().filter(([,o])=>inProgress(o));
   function setTicket(id,o,change={}){
     Object.assign(o,change);
     for(const k of o.ids||[id])db.orders[k]=o;
@@ -812,6 +814,8 @@
     }
   }
   const deadline=ids=>Math.min(...ids.map(id=>fair.dayOf(get(id))));
+  const meetingSlots=()=>fair.meetingSlots((appointment.ids||[pid]).map(id=>get(id)));
+  const inSlot=(slot,time)=>time>=slot.min && time<=slot.max;
   function ticketView(p,o){
     if(!o?.ids)return mini(p);
     const items=o.ids.map(id=>get(id));
@@ -822,12 +826,26 @@
   function meetup(p, self = false) {
     if (self) return window.campusStation.pickup(p,appointment,mini(p));
     const o=appointment;
+    const slots=meetingSlots();
+    if (slots && !slots.options.length) return ticketView(p,o)+section(
+      '<h3>已没有可约的面交时间</h3><p>6 月 '+slots.end+' 日 21:00 撤摊，当前没有剩余时段。</p>'+btn('back','返回'));
+    const slot=slots && (slots.options.find(s=>s.label===o.day)||slots.options[0]);
+    if (slot) {
+      o.day=slot.label;
+      o.fairDate=slot.date;
+      if (!inSlot(slot,o.time)) o.time=o.time<slot.min?slot.min:slot.max;
+    }
+    const days=slots?slots.options.map(s=>s.label):['今天','明天','后天'];
+    const times=task===4&&db.changeAsked&&pid==='sport-7-2'?['18:30','19:00','19:30','20:00']:['18:30','19:00','20:00','21:00'];
+    const timeField='<label class="m-field">面交时间<input type="time" id="mk-time" value="'+esc(o.time)+'"'+
+      (slot?' min="'+slot.min+'" max="'+slot.max+'"':'')+'></label>';
     return `${ticketView(p,o)}
       ${section(`<h3>约定时间与地点</h3>
       ${task===4&&pid==='sport-7-2'&&db.changeAsked&&!db.changeRecovered?'<small>摊主提议今天 19:30，地点不变。</small>':''}
       ${field('point','面交地点',o.point,'请输入校园公共地点','text',40)}
-      ${two(select('day','日期',o.day,['今天','明天','后天'].slice(0,o.ids?deadline(o.ids)-fair.today()+1:3)),field('time','面交时间',o.time,'','time'))}
-      <div class="m-row m-wrap m-gap">${(task===4&&db.changeAsked&&pid==='sport-7-2'?['18:30','19:00','19:30','20:00']:['18:30','19:00','20:00','21:00']).filter(t=>!o.ids||t!=='21:00').map(t=>btn('time:'+t,t,'m-chip m-time '+(t===o.time?'m-picked':''))).join('')}</div>
+      ${two(select('day','日期',o.day,days),timeField)}
+      ${slot?muted('6 月 '+slots.end+' 日 21:00 撤摊 · '+slot.label+'可约 '+slot.min+'–'+slot.max):''}
+      <div class="m-row m-wrap m-gap">${times.filter(t=>!slot||inSlot(slot,t)).map(t=>btn('time:'+t,t,'m-chip m-time '+(t===o.time?'m-picked':''))).join('')}</div>
       ${flat('map',icon('pin',16)+' 查看地点示意 '+icon('next',15))}`)}
       ${status('摊主会模拟回复。约定后可改期或取消，请先验货再出示交接码。')}
       ${o.ids?muted('这次约定内的商品共用一个交接码，改期或取消对整单生效。'):flat('pickup','改为自取柜')}`;
@@ -918,15 +936,23 @@
       day = val('day');
     if(!point)return warn(mode==='自提'?'请先选择一个自取柜，再预约。':'请填写面交地点，例如第一食堂南门。');
     if(mode==='面交'&&!time)return warn('请点「面交时间」，滚动选择小时和分钟，再点确认。');
+    if (mode==='面交') {
+      const slots=meetingSlots();
+      if (slots) {
+        const slot=slots.options.find(s=>s.label===day && s.date===appointment.fairDate);
+        if (!slot || !inSlot(slot,time)) {
+          render();
+          const next=slots.options.find(s=>s.label===day)||slots.options[0];
+          return warn('所选时间已过或超出撤摊时间。'+(next?
+            '请重新确认，'+next.label+'可约 '+next.min+'–'+next.max+'。':'没有可用的面交时段。'));
+        }
+      }
+    }
     const o = { mode, point, time, day, distance:get().dist, viewedBefore: db.seenTrust, stage: 'pending', created: Date.now() },
       id = pid;
     if(mode==='面交'&&appointment.ids){
       const ids=appointment.ids,err=bundleError(ids,appointment.ticket);
       if(err)return warn(err);
-      const date=fair.today()+['今天','明天','后天'].indexOf(day);
-      const [h,m]=time.split(':').map(Number),minute=h*60+m;
-      if(date===fair.today()&&minute<=fair.minute())return warn('这个时间已经过了，请选一个晚些的时间。');
-      if(date>deadline(ids)||(date===deadline(ids)&&minute>=1260))return warn('摊主将在 6 月 '+deadline(ids)+' 日 21:00 撤摊，请选在撤摊前面交。');
       o.ids=ids.slice();o.ticket=key();o.total=Number(ids.reduce((sum,k)=>sum+Number(get(k).price),0).toFixed(2));fair.clearSelection(db);
       track('同摊预约',ids.join('、')+'｜'+ids.length+'件');
     }
@@ -1088,10 +1114,11 @@
   function inbox() {
     const messages = Object.entries(db.messages).filter(([, m]) => m.length).reverse()
       .sort((a,b)=>(b[1].at(-1).at||0)-(a[1].at(-1).at||0));
-    const orders = tickets();
+    const orders = activeTickets();
+    const history = tickets().filter(([,o])=>!inProgress(o));
     const stock=all();
     const notices=[...new Set(db.notices.map(a=>a.wid))].map(id=>db.wishes.find(w=>w.id===id)).filter(w=>w&&stock.some(p=>matches(w,p)));
-    const jump=[['threads','会话',messages.length],['orders','我的约定',orders.length],['alerts','新货提醒',notices.length]];
+    const jump=[['threads','会话',messages.length],['orders','进行中',orders.length],['alerts','新货提醒',notices.length]];
     const nav='<div class="mi-links" aria-label="快速定位">'+jump.map(([id,name,n])=>btn('inboxAt:'+id,esc(name)+' <b>'+n+'</b>','mi-jump')).join('')+'</div>';
     const threads='<h2 id="mk-threads">最近会话</h2>'+(messages.length ? list(messages.map(([id,m])=>{
       const q=get(id),last=m.at(-1);
@@ -1105,24 +1132,14 @@
       return btn('matches:'+w.id,photo(hits[0],'m-th')+'<span class="m-grow"><b>'+esc(w.name)+'</b><small>'+hits.length+' 件匹配 · 最高 ¥'+w.max+'</small></span>'+(fresh?'<em>新货</em>':'')+icon('next',16),'nc-alert');
     }).join(''):status('设置提醒后，新到的匹配商品会出现在这里。'))+
       list(link('wishes','ask','管理新货提醒',db.wishes.length+' 个搜索条件'));
-    const appointments=`<h2 id="mk-orders">我的约定</h2>${
-   orders.length
-     ? list(
-         orders
-           .reverse()
-           .map(([id, o]) =>
-             link(
-               'order:' + id,
-               'clock',
-               o.ids?.length>1?esc(get(id).seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(get(id).name),
-               `${stageName(o)} · ${esc(o.point)} ${esc(o.day)} ${esc(o.time)}`,
-             ),
-           )
-           .join(''),
-       )
-     : status('还没有约定，面交和自提的进度会显示在这里。')
- }
- `;
+    const orderList=rows=>list(rows.reverse().map(([id,o])=>link(
+      'order:'+id,'clock',
+      o.ids?.length>1?esc(get(id).seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(get(id).name),
+      [stageName(o),[o.point,o.day,o.time].filter(Boolean).map(esc).join(' ')].join(' · '),
+    )).join(''));
+    const appointments='<h2 id="mk-orders">进行中的约定 · '+orders.length+'</h2>'+
+      (orders.length?orderList(orders):status('目前没有进行中的约定。'))+
+      (history.length?'<h2>历史约定</h2>'+orderList(history):'');
     return nav+(db.arrival&&db.notices.some(n=>n.id==='single'&&!n.read)?alerts+threads+appointments:threads+appointments+alerts);
   }
 
@@ -1135,7 +1152,7 @@
      ['在售', active],
      ['已售', sold],
      ['收藏', db.fav.length],
-     ['待交接', tickets().filter(([,o]) => o.stage === 'ready').length],
+     ['进行中', activeTickets().length],
    ]
      .map(([t, n], i) =>
        btn(
@@ -1427,6 +1444,7 @@
     }
     if (page === 'trust')
       return `<div class="m-dock">${btn('back', '返回上一页')}${order() && order().stage !== 'canceled' ? main('order', '查看交接进度') : main('meet', '约面交')}</div>`;
+    if (page === 'meet' && !by('time')) return '';
     if (page === 'meet' || page === 'pickup')
       return `<div class="m-dock">${main('book', page === 'meet' ? (appointment?.ids?.length>1?'一起约面交 · '+appointment.ids.length+' 件':'发送面交预约') : '预约自取柜')}</div>`;
     if (page === 'wish') return `<div class="m-dock">${main('saveWish',wishAction())}</div>`;
@@ -1954,6 +1972,7 @@
       appointment.time = val('time');
       if(e.target.id==='mk-time')appointment.timeChosen=true;
       appointment.day = val('day');
+      if (page==='meet' && e.target.id==='mk-day' && meetingSlots()) return render();
       for (const button of view.querySelectorAll('[data-mk^="time:"]'))
         button.classList.toggle('m-picked', button.dataset.mk === 'time:' + appointment.time);
     }

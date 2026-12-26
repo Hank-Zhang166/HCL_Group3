@@ -1036,7 +1036,16 @@ function openPicker(field,button,caption){
   picker.showModal();
   let h,m;
   const ok=picker.querySelector('[data-q=picker-time]');
-  const refresh=()=>{if(h&&m)ok.textContent='确认 '+h()+':'+m()};
+  const note=picker.querySelector('.q-clock-note');
+  const refresh=()=>{
+   if(!h||!m)return;
+   const value=h()+':'+m();
+   ok.textContent='确认 '+value;
+   if(field.min && field.max){
+    ok.disabled=value<field.min||value>field.max;
+    note.textContent=(ok.disabled?'超出可约时间，请选择 ':'可约时间 ')+field.min+'–'+field.max;
+   }
+  };
   h=clockWheel($('qHour'),24,hour,'时',refresh);
   m=clockWheel($('qMinute'),60,minute,'分',refresh);
   refresh();

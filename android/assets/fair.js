@@ -103,6 +103,24 @@
   const stateFor=db=>db.fairFilters?.v===43?db.fairFilters:
     (db.fairFilters={...baseFilters(),v:43,view:'stalls',focus:'',baskets:{},scroll:0});
   const minute=()=>Math.floor(now()/60000)%1440;
+  // A single item and a whole basket share the same fair clock and closing time.
+  function meetingSlots(items) {
+    const days = items.filter(eligible).map(dayOf);
+    if (!days.length) return null;
+    const end = Math.min(...days);
+    const current = Math.floor(now()/60000);
+    const startDay = Math.floor(current/1440);
+    const last = Math.floor(close(end)/60000)-1;
+    const time = n => pad(Math.floor(n/60))+':'+pad(n%60);
+    const options = [];
+    for (const [offset,label] of ['今天','明天','后天'].entries()) {
+      const date = startDay+offset;
+      const min = Math.max(0,current+1-date*1440);
+      const max = Math.min(1439,last-date*1440);
+      if (min<=max) options.push({date,label,min:time(min),max:time(max)});
+    }
+    return {end,options};
+  }
   const orderLabels=['综合排序','价格最低','优惠最多','即将撤摊','离我最近'];
   const selectBtn=(action,content,className='',active=null,aria='')=>
     '<button type="button" class="'+className+'" data-mk="fair:'+esc(action)+'"'+(active===null?'':' aria-pressed="'+!!active+'"')+(aria?' aria-label="'+esc(aria)+'"':'')+'>'+content+'</button>';
@@ -539,5 +557,5 @@
     if(close(dayOf(d))<=now())return '这一天已撤摊，请换一个较晚的日期，或关闭“上架到毕业集市”。';
     return '';
   }
-  window.campusFair={init,page,act,back,badge,editor,readEditor,validate,reset,live,codeOf,dayOf,today,minute,parseBudget,clearSelection};
+  window.campusFair={init,page,act,back,badge,editor,readEditor,validate,reset,live,codeOf,dayOf,today,minute,meetingSlots,parseBudget,clearSelection};
 })();
