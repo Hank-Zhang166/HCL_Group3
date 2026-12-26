@@ -194,5 +194,8 @@ async function checkDeadlines(b){
  }finally{await p.close();}
 }
 (async()=>{const b=await chromium.launch({channel:'msedge',headless:true});try{
- const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);console.log('ALL PASSED');
+ const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);
+ await require('./navigation.cjs')(b,target);
+ await require('./market-flows.cjs')(b,target);
+ console.log('ALL PASSED');
 }finally{await b.close()}})().catch(e=>{console.error(e.toString());process.exitCode=1});
