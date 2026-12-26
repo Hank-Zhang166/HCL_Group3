@@ -67,7 +67,7 @@ function inspect(k,s,visited){
    cond('摊主已确认',group&&['ready','done'].includes(o.stage),o?.stage);
  }else if(k===9){
    const p=listings.find(x=>x.id==='text-74');
-   progress=!!p?.event||!!db.draft?.event||p?.price!==29||listings.some(x=>x.id!=='text-74'&&x.name.includes('宏观经济学'));
+   progress=!!p?.event||!!db.edits?.['text-74']?.event||!!db.draft?.event||p?.price!==29||listings.some(x=>x.id!=='text-74'&&x.name.includes('宏观经济学'));
    cond('原商品在售',p&&p.name.includes('宏观经济学'));
    cond('普通售价29元',Number(p?.fairBase)===29,p?.fairBase);
    cond('活动价24元',p?.price===24,p?.price);

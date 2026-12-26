@@ -154,7 +154,12 @@ async function checkStall(b){
  const enter=async()=>{await click('graduation');if(await p.isVisible('#gf-query')){await p.fill('#gf-query','今天撤摊 风扇');await click('fair:focus:A01')}}
  const pick=async()=>{await click('fair:pick:'+ids[0]);await click('fair:pick:'+ids[1]);await click('bundle:'+ids.join(','));};
  const inbox=async()=>{await click('home');await click('inbox');assert.equal(await p.locator('[data-mk="order:dorm-0-3"]').count(),1);assert.equal(await p.locator('[data-mk="order:dorm-10-3"]').count(),0);await snap('inbox');await click('order:dorm-0-3')};
- await enter();await pick();await snap('bundle');await p.click('.q-choose');for(let i=0;i<3;i++)await p.press('#qHour','ArrowDown');await p.click('[data-q="picker-time"]');await click('book');assert.match(await p.innerText('#mk-error'),/撤摊/);
+ await enter();await pick();await snap('bundle');await p.click('.q-choose');for(let i=0;i<3;i++)await p.press('#qHour','ArrowDown');
+ assert.ok(await p.isDisabled('[data-q="picker-time"]'));
+ await p.click('[data-q="picker-close"]');
+ // A stale form must still be rejected independently of the picker.
+ await p.locator('#mk-time').evaluate(el=>{el.value='21:30'});
+ await click('book');assert.match(await p.innerText('#mk-error'),/撤摊/);
  await click('time:19:00');await click('book');await check('pending','19:00');await p.waitForFunction(()=>marketSnapshot().db.orders['dorm-0-3'].stage==='ready');await check('ready','19:00');await inbox();
  await click('meet');await click('time:20:00');await click('book');await check('pending','20:00');await p.waitForFunction(()=>marketSnapshot().db.orders['dorm-0-3'].stage==='ready');await check('ready','20:00');await snap('reschedule');
  await click('home');await enter();assert.equal(await p.locator('.gf-in-use').count(),2);assert.equal(await p.locator('[data-mk="fair:pick:dorm-0-3"]').count(),0);await click('order:dorm-10-3');await click('cancel');await snap('cancel');await click('doCancel');await snap('canceled');
@@ -189,5 +194,8 @@ async function checkDeadlines(b){
  }finally{await p.close();}
 }
 (async()=>{const b=await chromium.launch({channel:'msedge',headless:true});try{
- const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);console.log('ALL PASSED');
+ const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);
+ await require('./navigation.cjs')(b,target);
+ await require('./market-flows.cjs')(b,target);
+ console.log('ALL PASSED');
 }finally{await b.close()}})().catch(e=>{console.error(e.toString());process.exitCode=1});

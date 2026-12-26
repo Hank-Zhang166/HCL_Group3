@@ -222,11 +222,21 @@
     wishes: [],
     notices: [],
     draft: blankDraft(),
+    edits: {},
     arrival: false,
     seenTrust: false,
   });
   const freshFilter = () => ({ q: '', cat: '全部', path:[], max: '', dist: 3000, sort: '综合', grade:false });
   const storeKey = 'qxyk-p4-market-v1';
+  function separateDrafts(data) {
+    data.edits ??= {};
+    // Older saves kept a copy of the listing being edited in the new-item slot.
+    if (data.draft?.id) {
+      data.edits[data.draft.id] ??= data.draft;
+      data.draft = blankDraft();
+    }
+    return data;
+  }
   function loadDb() {
     try {
       const loaded=JSON.parse(localStorage.getItem(storeKey))||blank();
@@ -235,7 +245,7 @@
         loaded.listings.push(...starterStock());
         loaded.stocked=true;
       }
-      return nc.seed(loaded);
+      return separateDrafts(nc.seed(loaded));
     } catch {
       return nc.seed(blank());
     }
@@ -250,6 +260,11 @@
     success = false,
     context = 0;
   let wishForm, appointment, review, editingWish;
+  const chatDrafts = new Map();
+  function currentDraft() {
+    const editing = page==='edit' || (['preview','versions','why'].includes(page) && stack.at(-1)?.page==='edit');
+    return editing ? db.edits[pid] : db.draft;
+  }
   let foundBook = false, foundSingle = false, limit = 20;
   let undoAction = null;
   const asOwn = p=>({...p, seller:db.profile.display?db.profile.name:'匿名', place:db.profile.visible?db.profile.residence:'校内'});
@@ -352,31 +367,62 @@
     tip.innerHTML = '';
   }
   function save() {
-    if (task) return;
+    if (task) return true;
     try {
       localStorage.setItem(storeKey, JSON.stringify(db));
+      return true;
     } catch {
       toast('本机存储空间不足，请精简已上传的图片。');
+      return false;
     }
+  }
+  function showPage(next, id, kind, scroll, relatedScroll) {
+    const update = () => {
+      page = next;
+      pid = id;
+      clearToast();
+      render();
+      if (scroll != null) window.scrollTo(0, scroll);
+      if (relatedScroll) view.querySelector('.x-related')?.scrollTo(relatedScroll, 0);
+    };
+    // Preserve the study's timing, checkpoints and in-page updates.
+    if (!kind || task || window.studyActive) return update();
+    let shared;
+    if (page === 'detail' && next === 'gallery' && pid === id) {
+      shared = {type:'photo', from:'product', to:'gallery', id};
+    } else if (page === 'gallery' && next === 'detail' && pid === id) {
+      shared = {type:'photo', from:'gallery', to:'product', id};
+    } else if (kind === 'back' && page === 'detail') {
+      shared = {type:'card', from:'product', to:'tile', id:pid};
+    } else if (kind === 'forward' && next === 'detail') {
+      shared = {type:'card', from:'tile', to:'product', id};
+    }
+    window.marketMotion.navigate({kind,shared}, update);
+  }
+  function showStall(previous) {
+    const current = db.fairFilters?.focus;
+    if (previous === current) return current ? render() : window.marketMotion.refresh(render);
+    showPage(page, pid, current ? 'forward' : 'back');
   }
   function go(next, id = pid, replace = false) {
     if (next === 'home' && page !== 'home') filter = freshFilter();
     if (tabs.includes(next)) {
       stack = [];
-    } else if (!replace && (next !== page || id !== pid)) stack.push({ page, pid, scroll: scrollY, limit, filter:{...filter} });
+    } else if (!replace && (next !== page || id !== pid)) {
+      const relatedScroll = page === 'detail' ? view.querySelector('.x-related')?.scrollLeft : 0;
+      stack.push({ page, pid, scroll: scrollY, relatedScroll, limit, filter:{...filter} });
+    }
     if (next !== page) limit = 20;
-    page = next;
-    pid = id;
-    clearToast();
-    render();
-    window.scrollTo(0, 0);
+    const changed = next !== page || (next === 'detail' && id !== pid);
+    showPage(next, id, changed && (tabs.includes(next) ? 'tab' : 'forward'), 0);
     track(
       '页面',
       titles[page] + (['detail', 'trust', 'order', 'chat'].includes(page) ? ' · ' + get().name : ''),
     );
   }
   window.marketBack = function () {
-    if(page==='graduation'&&fair.back(db)){render();track('返回','毕业集市');return true;}
+    const stall = db.fairFilters?.focus;
+    if(page==='graduation'&&fair.back(db)){showStall(stall);track('返回','毕业集市');return true;}
     const state = stack.pop();
     if (page === 'home' && !state) return false;
     if (!state) {
@@ -384,17 +430,14 @@
       return true;
     }
     if(state.filter)filter=state.filter;
-    clearToast();
-    page = state.page;
-    pid = state.pid;
     limit = state.limit || 20;
-    render();
-    window.scrollTo(0, state.scroll);
+    showPage(state.page, state.pid, 'back', state.scroll, state.relatedScroll);
     track('返回', titles[page]);
     return true;
   };
   window.marketReset = function (n = 0) {
     ++context;
+    chatDrafts.clear();
     task = Number(n);
     db = task ? nc.seed(blank()) : loadDb();
     fair.reset();
@@ -420,6 +463,8 @@
   window.marketRestore = (source) => {
     if (!task || source?.task !== task) return;
     const saved = structuredClone(source);
+    separateDrafts(saved.db);
+    chatDrafts.clear();
     ++context;
     clearToast();
     success = false;
@@ -496,7 +541,7 @@
   function grid(items, event = false) {
     if (!items.length)
       return section(
-        `<div class="x-empty-icon">${icon('search',30)}</div><h3>还没找到符合条件的商品</h3><p>试试缩短关键词或放宽预算。也可以等新货上架时收到提醒。</p>${two(btn('resetFilter', '清空条件'), main('filterWish', '设新货提醒'))}`,
+        `<div class="x-empty-icon">${icon('search',30)}</div><h3>还没找到符合条件的商品</h3>${relaxSuggestion()}${two(btn('resetFilter', '清空条件'), main('filterWish', '设新货提醒'))}`,
         'm-empty',
       );
     return `<div class="m-grid">${items.slice(0,limit).map(p=>productTile(p,event)).join('')}</div>
@@ -518,23 +563,23 @@
     if (!words.every(word=>index.includes(word))) return -1;
     return title===words.join('')?6:words.every(word=>title.includes(word))?3:1;
   }
-  function results() {
-    const searching=page==='search' && !!norm(filter.q);
+  function results(criteria=filter,stock=all()) {
+    const searching=page==='search' && !!norm(criteria.q);
     const ranks=new Map();
-    const items=all().filter(p=>{
+    const items=stock.filter(p=>{
       if (isTarget(p) && !searching) return false;
-      if (!browse.match(p,filter)) return false;
-      if (filter.max && p.price>Number(filter.max)) return false;
-      if (p.dist>Number(filter.dist)) return false;
-      if (filter.grade && !['九成新','全新'].includes(p.grade)) return false;
+      if (!browse.match(p,criteria)) return false;
+      if (criteria.max && (criteria.strict?p.price>=Number(criteria.max):p.price>Number(criteria.max))) return false;
+      if (p.dist>Number(criteria.dist)) return false;
+      if (criteria.grade && !['九成新','全新'].includes(p.grade)) return false;
       if(!searching)return true;
-      const weight=matchScore(p,filter.q);
+      const weight=matchScore(p,criteria.q);
       if(weight<0)return false;
       ranks.set(p.id,weight);
       return true;
     });
-    if(filter.sort==='价格最低') items.sort((a,b)=>a.price-b.price);
-    else if(filter.sort==='距离最近') items.sort((a,b)=>a.dist-b.dist);
+    if(criteria.sort==='价格最低') items.sort((a,b)=>a.price-b.price);
+    else if(criteria.sort==='距离最近') items.sort((a,b)=>a.dist-b.dist);
     else if(searching) items.sort((a,b)=>ranks.get(b.id)-ranks.get(a.id)||a.dist-b.dist);
     else if(db.profile.residence!==nc.places[0])items.sort((a,b)=>a.dist-b.dist);
     return items;
@@ -565,7 +610,7 @@
   }
   function home() {
     const [active, sold] = sales();
-    const pending = tickets().filter(([,o])=>['pending','ready','change'].includes(o.stage)&&!window.campusStation.expired(o));
+    const pending = activeTickets();
     const pickup = pending.find(([,o])=>o.mode==='自提');
     const actions = [
       ['station','box','自取柜','violet'],
@@ -581,10 +626,30 @@
     ${muted('校内认证只核验身份。商品与交易均为模拟。')}`;
   }
   function rememberSearch(){
-    const query=filter.q.trim();
+    const query=(filter.rawQuery ?? filter.q).trim();
     if(!query)return;
     db.history=[query,...(db.history||[]).filter(t=>t!==query)].slice(0,7);
     save();
+  }
+  function withoutFilter(key) {
+    const changes={
+      max:{max:'',autoPrice:false,strict:false,rawQuery:undefined},
+      cat:{cat:'全部',path:[]},dist:{dist:3000},grade:{grade:false},
+    };
+    return {...filter,...changes[key]};
+  }
+  function relaxSuggestion() {
+    if (page==='search') {
+      const stock=all();
+      const options=[['max','价格',filter.max],['dist','距离',filter.dist<3000],
+        ['grade','成色',filter.grade],['cat','分类',filter.cat!=='全部']];
+      for (const [key,label,active] of options) {
+        if (!active) continue;
+        const total=results(withoutFilter(key),stock).length;
+        if (total) return btn('relax:'+key,'放宽'+label+'限制，查看 '+total+' 件商品','m-btn m-soft');
+      }
+    }
+    return '<p>试试缩短关键词或放宽预算。也可以等新货上架时收到提醒。</p>';
   }
   function chips(){
     const previous=(db.history||[]).length;
@@ -594,15 +659,33 @@
   }
   function resultArea() {
     const items = results();
-    const priceText=filter.max?'最高 ¥'+esc(filter.max):'价格不限';
-    return `${filter.q?'':chips()}
-    <div class="m-even"><b>${items.length} 件商品</b>${(items.length?flat('filterWish',icon('bell',16)+' 有新货时提醒我'):'')}</div>
-    ${muted(`${esc(filter.cat)} · ${priceText} · ${filter.dist} 米内 · 仅核验校内身份`)}
+    const refined=filter.q||filter.max||filter.cat!=='全部'||filter.dist<3000||filter.grade||filter.sort!=='综合';
+    const count='<b>'+items.length+' 件商品</b>';
+    const jump=refined&&items.length?btn('viewResults','查看 '+count+icon('next',14),'x-see-results'):count;
+    const remove=(key,text)=>btn('loosen:'+key,text+icon('close',13),'br-tag','aria-label="移除'+text+'限制"');
+    const terms=[
+      filter.cat!=='全部' && remove('cat',esc([filter.cat,...filter.path].join(' / '))),
+      filter.max && remove('max',(filter.strict?'低于':'≤')+' ¥'+esc(filter.max)),
+      filter.dist<3000 && remove('dist',filter.dist+' 米内'),
+      filter.grade && remove('grade','九成新以上'),
+    ].filter(Boolean);
+    return `${refined?'':chips()}
+    <div class="m-even x-result-count">${jump}${items.length?flat('filterWish',icon('bell',16)+' 有新货时提醒我'):''}</div>
+    ${terms.length?'<div class="br-status x-search-tags">'+terms.join('')+'</div>':''}
+    ${muted(terms.length?'仅核验校内身份':'全部 · 价格不限 · 3000 米内 · 仅核验校内身份')}
     ${grid(items)}`;
+  }
+  function updateResults(typing = false) {
+    limit = 20;
+    window.marketMotion.refresh(() => { by('results').innerHTML = resultArea(); }, typing);
+  }
+  function applyFilters() {
+    limit = 20;
+    window.marketMotion.refresh(render);
   }
   function search() {
     const choice=(id,label,on)=>btn(id,label,'m-chip '+(on?'m-picked':''),'aria-pressed="'+!!on+'"');
-    return `<form id="x-find" class="m-search">${icon('search')}<input id="mk-query" type="search" maxlength="48" value="${esc(filter.q)}" placeholder="搜商品、摊主或地点" aria-label="商品搜索" enterkeyhint="search">${btn('submitQuery','搜索','x-go-search')}</form>
+    return `<form id="x-find" class="m-search">${icon('search')}<input id="mk-query" type="search" maxlength="48" value="${esc(filter.rawQuery ?? filter.q)}" placeholder="搜商品、摊主或地点" aria-label="商品搜索" enterkeyhint="search">${btn('submitQuery','搜索','x-go-search')}</form>
     ${catTabs()}
     <div class="x-refine">${two(field('max','最高价 / 元',filter.max,'不限','number'),select('dist','距离 / 米',filter.dist,[300,500,1000,3000]))}
      <div class="x-sorts">${['综合','价格最低','距离最近'].map(s=>choice('sort:'+s,s,filter.sort===s)).join('')}${choice('grade','九成新以上',filter.grade)}${flat('resetFilter','重置')}</div></div>
@@ -713,10 +796,12 @@
       ${conversations.at(-1)?.mine?'<div class="x-typing">对方正在输入<span>...</span></div>':''}</div>
       ${nc.tools(db,p)}<div class="x-quick">${suggestions.map(q=>btn('phraseChat:'+q,q,'m-chip')).join('')}</div>
       ${two(btn('meet','约面交'),btn('pickup','自取柜'))}
-      <div class="x-composer"><input type="text" id="mk-msg" maxlength="200" placeholder="给摊主发消息…" aria-label="聊天消息" enterkeyhint="send">${main('send','发送')}</div>`;
+      <div class="x-composer"><input type="text" id="mk-msg" maxlength="200" value="${esc(chatDrafts.get(pid)?.text)}" placeholder="给摊主发消息…" aria-label="聊天消息" enterkeyhint="send">${main('send','发送')}</div>`;
   }
   // Every piece is locked by the same appointment. Read one entry per ticket after JSON reload.
   const tickets=()=>Object.entries(db.orders).filter(([id,o])=>!o.ids||o.ids[0]===id);
+  const inProgress=o=>['pending','ready','change'].includes(o.stage)&&!window.campusStation.expired(o);
+  const activeTickets=()=>tickets().filter(([,o])=>inProgress(o));
   function setTicket(id,o,change={}){
     Object.assign(o,change);
     for(const k of o.ids||[id])db.orders[k]=o;
@@ -732,6 +817,8 @@
     }
   }
   const deadline=ids=>Math.min(...ids.map(id=>fair.dayOf(get(id))));
+  const meetingSlots=()=>fair.meetingSlots((appointment.ids||[pid]).map(id=>get(id)));
+  const inSlot=(slot,time)=>time>=slot.min && time<=slot.max;
   function ticketView(p,o){
     if(!o?.ids)return mini(p);
     const items=o.ids.map(id=>get(id));
@@ -742,12 +829,26 @@
   function meetup(p, self = false) {
     if (self) return window.campusStation.pickup(p,appointment,mini(p));
     const o=appointment;
+    const slots=meetingSlots();
+    if (slots && !slots.options.length) return ticketView(p,o)+section(
+      '<h3>已没有可约的面交时间</h3><p>6 月 '+slots.end+' 日 21:00 撤摊，当前没有剩余时段。</p>'+btn('back','返回'));
+    const slot=slots && (slots.options.find(s=>s.label===o.day)||slots.options[0]);
+    if (slot) {
+      o.day=slot.label;
+      o.fairDate=slot.date;
+      if (!inSlot(slot,o.time)) o.time=o.time<slot.min?slot.min:slot.max;
+    }
+    const days=slots?slots.options.map(s=>s.label):['今天','明天','后天'];
+    const times=task===4&&db.changeAsked&&pid==='sport-7-2'?['18:30','19:00','19:30','20:00']:['18:30','19:00','20:00','21:00'];
+    const timeField='<label class="m-field">面交时间<input type="time" id="mk-time" value="'+esc(o.time)+'"'+
+      (slot?' min="'+slot.min+'" max="'+slot.max+'"':'')+'></label>';
     return `${ticketView(p,o)}
       ${section(`<h3>约定时间与地点</h3>
       ${task===4&&pid==='sport-7-2'&&db.changeAsked&&!db.changeRecovered?'<small>摊主提议今天 19:30，地点不变。</small>':''}
       ${field('point','面交地点',o.point,'请输入校园公共地点','text',40)}
-      ${two(select('day','日期',o.day,['今天','明天','后天'].slice(0,o.ids?deadline(o.ids)-fair.today()+1:3)),field('time','面交时间',o.time,'','time'))}
-      <div class="m-row m-wrap m-gap">${(task===4&&db.changeAsked&&pid==='sport-7-2'?['18:30','19:00','19:30','20:00']:['18:30','19:00','20:00','21:00']).filter(t=>!o.ids||t!=='21:00').map(t=>btn('time:'+t,t,'m-chip m-time '+(t===o.time?'m-picked':''))).join('')}</div>
+      ${two(select('day','日期',o.day,days),timeField)}
+      ${slot?muted('6 月 '+slots.end+' 日 21:00 撤摊 · '+slot.label+'可约 '+slot.min+'–'+slot.max):''}
+      <div class="m-row m-wrap m-gap">${times.filter(t=>!slot||inSlot(slot,t)).map(t=>btn('time:'+t,t,'m-chip m-time '+(t===o.time?'m-picked':''))).join('')}</div>
       ${flat('map',icon('pin',16)+' 查看地点示意 '+icon('next',15))}`)}
       ${status('摊主会模拟回复。约定后可改期或取消，请先验货再出示交接码。')}
       ${o.ids?muted('这次约定内的商品共用一个交接码，改期或取消对整单生效。'):flat('pickup','改为自取柜')}`;
@@ -838,15 +939,23 @@
       day = val('day');
     if(!point)return warn(mode==='自提'?'请先选择一个自取柜，再预约。':'请填写面交地点，例如第一食堂南门。');
     if(mode==='面交'&&!time)return warn('请点「面交时间」，滚动选择小时和分钟，再点确认。');
+    if (mode==='面交') {
+      const slots=meetingSlots();
+      if (slots) {
+        const slot=slots.options.find(s=>s.label===day && s.date===appointment.fairDate);
+        if (!slot || !inSlot(slot,time)) {
+          render();
+          const next=slots.options.find(s=>s.label===day)||slots.options[0];
+          return warn('所选时间已过或超出撤摊时间。'+(next?
+            '请重新确认，'+next.label+'可约 '+next.min+'–'+next.max+'。':'没有可用的面交时段。'));
+        }
+      }
+    }
     const o = { mode, point, time, day, distance:get().dist, viewedBefore: db.seenTrust, stage: 'pending', created: Date.now() },
       id = pid;
     if(mode==='面交'&&appointment.ids){
       const ids=appointment.ids,err=bundleError(ids,appointment.ticket);
       if(err)return warn(err);
-      const date=fair.today()+['今天','明天','后天'].indexOf(day);
-      const [h,m]=time.split(':').map(Number),minute=h*60+m;
-      if(date===fair.today()&&minute<=fair.minute())return warn('这个时间已经过了，请选一个晚些的时间。');
-      if(date>deadline(ids)||(date===deadline(ids)&&minute>=1260))return warn('摊主将在 6 月 '+deadline(ids)+' 日 21:00 撤摊，请选在撤摊前面交。');
       o.ids=ids.slice();o.ticket=key();o.total=Number(ids.reduce((sum,k)=>sum+Number(get(k).price),0).toFixed(2));fair.clearSelection(db);
       track('同摊预约',ids.join('、')+'｜'+ids.length+'件');
     }
@@ -1006,17 +1115,21 @@
       achieve(3, '已开启 35 元以内的羽毛球拍提醒，并找到 32 元的单拍');
   }
   function inbox() {
-    const messages = Object.entries(db.messages).filter(([, m]) => m.length).reverse()
-      .sort((a,b)=>(b[1].at(-1).at||0)-(a[1].at(-1).at||0));
-    const orders = tickets();
+    const lastUpdate = id => Math.max(chatDrafts.get(id)?.at||0,db.messages[id]?.at(-1)?.at||0);
+    const messages = [...new Set([...Object.keys(db.messages),...chatDrafts.keys()])].reverse()
+      .filter(id=>db.messages[id]?.length||chatDrafts.has(id))
+      .sort((a,b)=>lastUpdate(b)-lastUpdate(a));
+    const orders = activeTickets();
+    const history = tickets().filter(([,o])=>!inProgress(o));
     const stock=all();
     const notices=[...new Set(db.notices.map(a=>a.wid))].map(id=>db.wishes.find(w=>w.id===id)).filter(w=>w&&stock.some(p=>matches(w,p)));
-    const jump=[['threads','会话',messages.length],['orders','我的约定',orders.length],['alerts','新货提醒',notices.length]];
+    const jump=[['threads','会话',messages.length],['orders','进行中',orders.length],['alerts','新货提醒',notices.length]];
     const nav='<div class="mi-links" aria-label="快速定位">'+jump.map(([id,name,n])=>btn('inboxAt:'+id,esc(name)+' <b>'+n+'</b>','mi-jump')).join('')+'</div>';
-    const threads='<h2 id="mk-threads">最近会话</h2>'+(messages.length ? list(messages.map(([id,m])=>{
-      const q=get(id),last=m.at(-1);
+    const threads='<h2 id="mk-threads">最近会话</h2>'+(messages.length ? list(messages.map(id=>{
+      const q=get(id),last=db.messages[id]?.at(-1),draft=chatDrafts.get(id);
+      const summary=nc.blocked(db,q)?'已拉黑 · '+esc(last?.text):draft?'<strong class="x-draft-label">草稿</strong> '+esc(draft.text):(last?.mine?'我说 · ':'')+esc(last?.text);
       return btn('chat:'+id,photo(q,'m-th')+'<span><b>'+esc(q.seller)+'同学 · '+esc(q.name)+'</b><small>'+
-        (nc.blocked(db,q)?'已拉黑 · ':last.mine?'我说 · ':'')+esc(last.text)+'</small></span>'+icon('next',16),'mi-thread');
+        summary+'</small></span>'+icon('next',16),'mi-thread');
     }).join('')):status('联系摊主后，可在这里接着聊。'));
     const alerts='<h2 id="mk-alerts">新货提醒</h2>'+(notices.length?notices.map(w=>{
       const hits=stock.filter(p=>matches(w,p));
@@ -1025,24 +1138,14 @@
       return btn('matches:'+w.id,photo(hits[0],'m-th')+'<span class="m-grow"><b>'+esc(w.name)+'</b><small>'+hits.length+' 件匹配 · 最高 ¥'+w.max+'</small></span>'+(fresh?'<em>新货</em>':'')+icon('next',16),'nc-alert');
     }).join(''):status('设置提醒后，新到的匹配商品会出现在这里。'))+
       list(link('wishes','ask','管理新货提醒',db.wishes.length+' 个搜索条件'));
-    const appointments=`<h2 id="mk-orders">我的约定</h2>${
-   orders.length
-     ? list(
-         orders
-           .reverse()
-           .map(([id, o]) =>
-             link(
-               'order:' + id,
-               'clock',
-               o.ids?.length>1?esc(get(id).seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(get(id).name),
-               `${stageName(o)} · ${esc(o.point)} ${esc(o.day)} ${esc(o.time)}`,
-             ),
-           )
-           .join(''),
-       )
-     : status('还没有约定，面交和自提的进度会显示在这里。')
- }
- `;
+    const orderList=rows=>list(rows.reverse().map(([id,o])=>link(
+      'order:'+id,'clock',
+      o.ids?.length>1?esc(get(id).seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(get(id).name),
+      [stageName(o),[o.point,o.day,o.time].filter(Boolean).map(esc).join(' ')].join(' · '),
+    )).join(''));
+    const appointments='<h2 id="mk-orders">进行中的约定 · '+orders.length+'</h2>'+
+      (orders.length?orderList(orders):status('目前没有进行中的约定。'))+
+      (history.length?'<h2>历史约定</h2>'+orderList(history):'');
     return nav+(db.arrival&&db.notices.some(n=>n.id==='single'&&!n.read)?alerts+threads+appointments:threads+appointments+alerts);
   }
 
@@ -1055,7 +1158,7 @@
      ['在售', active],
      ['已售', sold],
      ['收藏', db.fav.length],
-     ['待交接', tickets().filter(([,o]) => o.stage === 'ready').length],
+     ['进行中', activeTickets().length],
    ]
      .map(([t, n], i) =>
        btn(
@@ -1116,7 +1219,7 @@
     return '';
   }
   function saveFields() {
-    const d = db.draft;
+    const d = currentDraft();
     if (!by('name')) return;
     Object.assign(d, {
       name: by('name').value,
@@ -1127,10 +1230,10 @@
       ...fair.readEditor(),
       desc: by('description').value,
     });
-    save();
+    return save();
   }
   function editor() {
-    const d = db.draft,
+    const d = currentDraft(),
       has = d.img != null || d.photo || d.media;
     const photoField = has
       ? `<div class="m-row">${photo(d, 'm-th')}<span class="m-grow"><b>${d.photo ? '相册图片' : d.media?'商品图片':'教材示例图'}</b><br>${muted('1 张图片')}</span>${flat('clearPhoto', '移除')}</div>`
@@ -1150,11 +1253,11 @@
  ${field('price', '普通售价 / 元', d.fairBase??d.price, '由你决定', 'number')}
  ${d.history.length ? flat('versions', '查看并恢复旧稿 · ' + d.history.length) : ''}`)}
  ${section(toggle('event', '上架到毕业集市', d.event, '开启后可设置活动价和撤摊日期')+fair.editor(d))}
- ${two(btn('saveDraft', '保存草稿'), main('preview', '预览商品'))}`;
+ ${two(btn('saveDraft', '保存草稿'), main('preview', d.id?'预览修改':'预览商品'))}`;
   }
   function generate() {
     saveFields();
-    const d = db.draft,
+    const d = currentDraft(),
       reason = validDraft(d);
     if (reason) return warn(reason);
     if (d.desc || d.price || d.usedAI)
@@ -1178,10 +1281,10 @@
     toast('已生成草稿，内容可修改');
   }
   function publish() {
-    const d = db.draft,
+    const d = currentDraft(),
       why = validDraft(d, true);
     if (why) {
-      go('publish');
+      window.marketBack();
       return warn(why);
     }
     if(task===5&&!db.publishFailed&&(d.media==='text-48'||d.name.includes('数据结构'))){
@@ -1205,20 +1308,28 @@
       dist: 0,
       place: db.profile.residence,
     };
+    const previousListings=db.listings;
     db.listings = [p, ...db.listings.filter((x) => x.id !== p.id)];
-    db.draft = blankDraft();
+    if (d.id) delete db.edits[d.id];
+    else db.draft = blankDraft();
     if(task===5&&db.publishRecovered&&db.heldDraft){
       const changed=Object.keys(db.heldDraft).filter(k=>db.heldDraft[k]!==d[k]);
       recoveryEvent('恢复完成','发布中断',changed.length?'已上架，重试前调整 '+changed.length+' 个字段':'草稿内容完整，重试上架成功');
       delete db.heldDraft;
     }
-    save();
+    if (!save()) {
+      db.listings=previousListings;
+      if (d.id) db.edits[d.id]=d;
+      else db.draft=d;
+      return warn('未能保存商品。内容仍在当前页面，请返回修改图片或清理存储空间后重试。');
+    }
     track(
       '确认发布',
       `${p.name} · ¥${p.price} · ${p.usedAI ? '使用 AI' : '手动填写'} · ${p.img === 5||p.media ? '示例图' : '自行选图'}`,
     );
     stack = [];
     go('published', p.id, true);
+    if (d.id) toast('已保存修改，原商品已更新');
     const title = norm(p.name);
     if (
       p.img === 5 &&
@@ -1234,14 +1345,14 @@
       achieve(2, '高数第七版下册 · 示例图 · AI 草稿 · 补充有笔记 · 自定 ¥26 · 已上架');
   }
   function preview() {
-    const d = db.draft;
+    const d = currentDraft();
     if(task===5&&db.publishFailed&&!db.publishRecovered)return '<section class="fix44"><div>'+icon('clock',21)+' 刚才的发布没有成功</div><p>网络短暂中断，现在已恢复。商品还没上架，图片和填写的内容都保留在草稿中。</p>'+two(btn('back','回到草稿'),main('confirmPublish','重新发布'))+'</section>'+
       section('<div class="m-row">'+photo(d,'m-th')+'<span class="m-grow"><b>'+esc(d.name)+'</b><br>'+price(d.price)+' · '+esc(d.grade)+'</span></div><p>'+esc(d.desc)+'</p>');
 
     return `${photo(d, 'm-heroimg')}${section(`<h2>${esc(d.name)}</h2><div class="m-row">${price(d.price)}${tag(esc(d.cat))}${tag(esc(d.grade))}</div><p>${esc(d.desc)}</p>${muted(d.event ? '发布后加入毕业集市' : '发布到校园集市')}`)}
  ${d.event?fair.badge({...d,own:true}):''}
  ${status('请核对描述与价格。此处为模拟发布，商品仅在本机可见。')}
- ${two(btn('back', '返回修改'), main('confirmPublish', '确认发布'))}`;
+ ${two(btn('back', '返回修改'), main('confirmPublish', d.id?'保存修改':'确认发布'))}`;
   }
   function screen() {
     const p = get(),
@@ -1322,7 +1433,7 @@
           `<h2>参考区间 ¥22–28</h2><p>同校近 30 天内有 3 笔同教材、相近成色的模拟成交，价格分别为 ¥22、¥25、¥28。</p>${status('样本较少，估价不稳定。请结合版本、笔记和磨损情况自主定价。')}${btn('back', '返回编辑')}`,
         );
       case 'versions':
-        return `${muted('重新生成前会保存当前版本。恢复后也可以再切回。')}${db.draft.history.map((d, i) => section(`<h3>${esc(d.name)} · ${d.price ? '¥' + esc(d.price) : '未定价'}</h3><p>${esc(d.desc) || '尚未填写'}</p>${btn('restore:' + i, '恢复这一版')}`)).join('')}`;
+        return `${muted('重新生成前会保存当前版本。恢复后也可以再切回。')}${currentDraft().history.map((d, i) => section(`<h3>${esc(d.name)} · ${d.price ? '¥' + esc(d.price) : '未定价'}</h3><p>${esc(d.desc) || '尚未填写'}</p>${btn('restore:' + i, '恢复这一版')}`)).join('')}`;
       default:
         return home();
     }
@@ -1339,6 +1450,7 @@
     }
     if (page === 'trust')
       return `<div class="m-dock">${btn('back', '返回上一页')}${order() && order().stage !== 'canceled' ? main('order', '查看交接进度') : main('meet', '约面交')}</div>`;
+    if (page === 'meet' && !by('time')) return '';
     if (page === 'meet' || page === 'pickup')
       return `<div class="m-dock">${main('book', page === 'meet' ? (appointment?.ids?.length>1?'一起约面交 · '+appointment.ids.length+' 件':'发送面交预约') : '预约自取柜')}</div>`;
     if (page === 'wish') return `<div class="m-dock">${main('saveWish',wishAction())}</div>`;
@@ -1359,6 +1471,7 @@
     return `<nav class="m-nav" aria-label="主导航">${tabs.map((t, i) => btn(t, `<span>${icon(['store', 'ask', 'plus', 'inbox', 'user'][i], 23)}</span>${['集市', '帮我找', '发布', '消息', '我的'][i]}${t === 'inbox' && db.notices.some((a) => !a.read) ? '<i class="m-dot"></i>' : ''}`, `${t === active ? 'm-now' : ''} ${i === 2 ? 'm-pub' : ''}`)).join('')}</nav>`;
   }
   function render() {
+    window.marketMotion.finish();
     const title = page==='wish'&&editingWish?'修改新货提醒':titles[page];
     view.dataset.screen=page;
     document.title = `${title} · 清闲易刻`;
@@ -1387,7 +1500,7 @@
   function activate(action) {
     const [a, id] = action.split(/:(.*)/),
       p = get(),
-      d = db.draft;
+      d = currentDraft();
     const prohibit=()=>nc.blocked(db,p);
     if(task===5&&db.publishFailed&&!db.publishRecovered&&page==='preview'&&['back','confirmPublish'].includes(a))beginRecovery('发布中断',a==='back'?'返回草稿':'点击重新发布');
     if(['meet','pickup','book','send','phraseChat'].includes(a)&&prohibit())return toast('已拉黑该摊主，解除后才能联系。');
@@ -1402,14 +1515,15 @@
         save();track('更改居住区',db.profile.residence);window.marketBack();scan();return toast('已更新附近商品和自取柜');
       case 'browse':{
         const message=browse.act(id,filter);
-        limit=20;render();track('层级筛选',message);return;
+        applyFilters();track('层级筛选',message);return;
       }
       case 'fair': {
+        const stall = db.fairFilters?.focus;
         const dest=fair.act(id,db);
         track('毕业集市',id);
         if(dest===false)return;
         if(dest==='graduation')return go('graduation');
-        render();return;
+        showStall(stall);return;
       }
       case 'blockNow':
       case 'fileReport':{
@@ -1468,35 +1582,51 @@
         return;
       }
       case 'topFilters':
-        window.scrollTo({top:0,behavior:'smooth'});
+        window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
+        return;
+      case 'viewResults':
+        by('query').blur();
+        by('results').scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()});
+        return;
+      case 'relax':
+      case 'loosen':
+        filter=withoutFilter(id);
+        applyFilters();
+        if (a==='relax') by('results').scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()});
         return;
       case 'clearRecent':
         db.recent=[]; save(); render(); return;
       case 'clearHistory':
-        db.history=[]; save(); render(); return;
+        db.history=[]; save();
+        window.marketMotion.refresh(() => { view.querySelector('.x-suggestions').outerHTML=chips(); });
+        return;
       case 'query': {
         const suggestions=db.history?.length ? db.history : ['耳机','自行车','计算器','台灯','保温杯'];
         by('query').value=suggestions[Number(id)] || '';
         return activate('submitQuery');
       }
-      case 'submitQuery':
-        filter.q=val('query');
+      case 'submitQuery': {
+        readQuery();
         rememberSearch();
-        limit=20;
+        by('query').value=filter.q;
+        delete filter.rawQuery;
         by('query').blur();
-        by('results').innerHTML=resultArea();
+        updateResults();
         track('提交检索',filter.q+' · '+results().length+' 件');
-        if (filter.q) later(()=>{
-          if(page!=='search')return;
-          by('results')?.scrollIntoView({block:'start',behavior:'instant'});
+        const submitted = by('results').querySelector('.x-result-count');
+        if (filter.q || filter.max) later(()=>{
+          // The keyboard may still be closing. A newer edit invalidates this scroll.
+          if(page!=='search' || !by('results').contains(submitted) || document.activeElement?.matches('input,select'))return;
+          by('results').scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()});
         },240);
         return;
+      }
       case 'undo':
         if (undoAction) { const restore=undoAction; undoAction=null; restore(); save(); render(); track('撤销','已恢复'); }
         return;
       case 'grade':
         filter.grade=!filter.grade;
-        limit=20;render();return;
+        applyFilters();return;
       case 'more': {
         const current=window.scrollY;
         limit+=20;
@@ -1505,25 +1635,20 @@
         return;
       }
       case 'cat':
-        limit=20;
         filter.cat = id;filter.path=[];
-        render();
+        applyFilters();
         track('切换分类', id);
         return;
       case 'sort':
-        limit=20;
         filter.sort = id;
-        render();
+        applyFilters();
         track('商品排序', id);
         return;
       case 'resetFilter':
-        limit=20;
         filter = freshFilter();
-        if (page === 'home') {
-          render();
-          return;
-        }
-        return go('search');
+        applyFilters();
+        if (page === 'search') window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
+        return;
       case 'favorite': {
         const on = db.fav.includes(id);
         db.fav = on ? db.fav.filter((k) => k !== id) : [...db.fav, id];
@@ -1613,17 +1738,16 @@
         return;
       }
       case 'phraseChat':
-        by('msg').value=id;
-        return activate('send');
       case 'send': {
-        const text = val('msg');
+        const text = a==='phraseChat'?id:val('msg');
         if (!text) return warn('还没有消息内容。请在输入框里写一句话，或选择常用问句。');
         const records = (db.messages[pid] ??= []);
         records.push({ mine: true, text, at:Date.now() });
-        save();
+        if (!save()) { records.pop(); return; }
+        if (a==='send') chatDrafts.delete(pid);
         render();
         window.scrollTo(0, document.body.scrollHeight);
-        const id = pid;
+        const threadId = pid;
         track('发出消息', p.name);
         later(() => {
           if(nc.blocked(db,p))return;
@@ -1635,11 +1759,11 @@
           records.push({mine:false,text:reply,at:Date.now()});
           save();
           if(page==='inbox')render();
-          if (page === 'chat' && pid === id) {
-            const draft = val('msg');
-            render();
-            by('msg').value = draft;
-            window.scrollTo(0, document.body.scrollHeight);
+          if (page === 'chat' && pid === threadId) {
+            const dialog=view.querySelector('.x-dialog');
+            dialog.querySelector('.x-typing')?.remove();
+            dialog.insertAdjacentHTML('beforeend','<div class="m-bubble">'+esc(reply)+'</div>');
+            if(document.activeElement!==by('msg'))window.scrollTo(0, document.body.scrollHeight);
           }
         }, 1000);
         return;
@@ -1706,7 +1830,7 @@
       case 'clearExtras':
         wishForm.grade=false;wishForm.cat='全部';wishForm.path=[];render();return;
       case 'filterWish':
-        return newWish({ name: filter.q, max: filter.max, dist: filter.dist,cat:filter.cat,grade:filter.grade,path:filter.path||[] });
+        return newWish({ name: filter.q, max: filter.strict?(Number(filter.max)-.01).toFixed(2):filter.max, dist: filter.dist,cat:filter.cat,grade:filter.grade,path:filter.path||[] });
       case 'editWish':
         return newWish(db.wishes.find((w) => w.id === id));
       case 'pauseWish': {
@@ -1761,7 +1885,7 @@
       case 'generate':
         return generate();
       case 'saveDraft':
-        saveFields();
+        if (!saveFields()) return;
         track('保存草稿', d.name);
         return toast('草稿已保存');
       case 'preview': {
@@ -1785,7 +1909,7 @@
       case 'confirmPublish':
         return publish();
       case 'change':
-        db.draft = JSON.parse(JSON.stringify(get(id)));
+        db.edits[id] ??= structuredClone(get(id));
         return go('edit', id);
       case 'relist': {
         const entry=db.listings.find(p=>p.id===id);
@@ -1796,9 +1920,9 @@
         return;
       }
       case 'withdraw':
-        rememberUndo(['draft','listings']);
+        rememberUndo(['edits','listings']);
         db.listings = db.listings.map(x => x.id===id ? {...x,hidden:true} : x);
-        if (d.id === id) db.draft = blankDraft();
+        delete db.edits[id];
         save();
         render();
         toast('商品已下架 · 撤销','undo');
@@ -1841,27 +1965,54 @@
   });
   root.addEventListener('input', (e) => {
     if (by('error')) by('error').hidden = true;
+    if (page==='chat' && e.target.id==='mk-msg') {
+      const text=e.target.value;
+      if (text.trim()) chatDrafts.set(pid,{text,at:Date.now()});
+      else chatDrafts.delete(pid);
+    }
     if (page === 'publish' || page === 'edit') saveFields();
     if (page === 'wish') {
       Object.assign(wishForm, {name:val('keyword'),max:val('budget'),dist:Number(val('range')),
         days:Number(val('days')),notify:by('notify').checked});
       refreshWish();
     }
-    if (page === 'search') {
-      limit=20;
-      filter.q = val('query');
-      filter.max = val('max');
-      filter.dist = Number(val('dist'));
-      by('results').innerHTML = resultArea();
-    }
+    if (page === 'search' && !e.isComposing) readFilters(e.target);
     if (page === 'meet' || page === 'pickup') {
       appointment.point = val('point');
       appointment.time = val('time');
       if(e.target.id==='mk-time')appointment.timeChosen=true;
       appointment.day = val('day');
+      if (page==='meet' && e.target.id==='mk-day' && meetingSlots()) return render();
       for (const button of view.querySelectorAll('[data-mk^="time:"]'))
         button.classList.toggle('m-picked', button.dataset.mk === 'time:' + appointment.time);
     }
+  });
+  function readQuery() {
+    const raw=val('query');
+    if (raw===(filter.rawQuery ?? filter.q)) return false;
+    const {words,cap,strict}=fair.parseBudget(raw);
+    // Leave the text and caret alone until submit. A manually entered cap wins.
+    if (!filter.max || filter.autoPrice) {
+      filter.max=cap?String(cap):'';
+      filter.autoPrice=!!cap;
+      filter.strict=strict;
+      by('max').value=filter.max;
+    }
+    filter.q=words;
+    filter.rawQuery=cap?raw:undefined;
+    return true;
+  }
+  function readFilters(input) {
+    if (input.id==='mk-query' && !readQuery()) return;
+    if (input.id==='mk-max') {
+      Object.assign(filter,{max:val('max'),autoPrice:false,strict:false,rawQuery:undefined});
+      by('query').value=filter.q;
+    }
+    if (input.id==='mk-dist') filter.dist=Number(val('dist'));
+    updateResults(input.id !== 'mk-dist');
+  }
+  root.addEventListener('compositionend', e => {
+    if (page === 'search' && e.target.id === 'mk-query') readFilters(e.target);
   });
   root.addEventListener('change', async (e) => {
     const target = e.target;
@@ -1880,7 +2031,7 @@
     if (target.id !== 'mk-upload' || task || window.studyActive) return;
     const file = target.files?.[0];
     if (!file) return;
-    const draft = db.draft;
+    const draft = currentDraft();
     try {
       const image = await createImageBitmap(file),
         canvas = document.createElement('canvas');
@@ -1889,22 +2040,22 @@
       canvas.height = Math.round(image.height * scale);
       canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
       image.close();
-      if (draft !== db.draft || task) return;
+      if (draft !== (draft.id ? db.edits[draft.id] : db.draft) || task) return;
       draft.img = null;
       draft.photo = canvas.toDataURL('image/jpeg', 0.82);
       save();
-      if (page === 'publish' || page === 'edit') render();
+      if (['publish','edit'].includes(page) && draft === currentDraft()) render();
     } catch {
       warn('图片无法读取，请换一张图片或使用示例图。');
     }
   });
   root.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
-    if (e.target.id === 'mk-msg') {
+    if (e.target.id === 'mk-msg' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       activate('send');
     }
-    if (e.target.id === 'mk-query') {
+    if (e.target.id === 'mk-query' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       activate('submitQuery');
     }
