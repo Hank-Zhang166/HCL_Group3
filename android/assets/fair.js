@@ -107,17 +107,29 @@
   const selectBtn=(action,content,className='',active=null,aria='')=>
     '<button type="button" class="'+className+'" data-mk="fair:'+esc(action)+'"'+(active===null?'':' aria-pressed="'+!!active+'"')+(aria?' aria-label="'+esc(aria)+'"':'')+'>'+content+'</button>';
   const normal=text=>String(text).normalize('NFKC').toLowerCase().trim();
+  // Require price language, so edition numbers and product models remain keywords.
+  function parseBudget(text) {
+    let cap, strict=false;
+    const pattern=/(?:(不超过|预算(?:为|在)?|最高(?:价)?|至多|最多|不高于|低于|小于|不到|<=|≤|<)\s*¥?\s*(\d+(?:\.\d+)?)\s*(?:元|块钱|块)?\s*(?:以内|以下|内)?|¥?\s*(\d+(?:\.\d+)?)\s*(?:元|块钱|块)?\s*(?:以内|以下|内(?!存|置|核|页|胆)))\s*的?/g;
+    const words=text.normalize('NFKC').replace(pattern,(match,pre,n,other)=>{
+      if (!amount(n||other)) return match;
+      cap=Number(n||other);
+      strict=['低于','小于','不到','<'].includes(pre);
+      return ' ';
+    }).trim();
+    return {words,cap,strict};
+  }
   // Preview extracted filters while the IME is open. Only commit them on an
   // explicit action, so partially typed numbers never replace a prior budget.
   function parsed(state){
     const s={...state};
-    let q=normal(s.query)
+    const dated=normal(s.query)
       .replace(/(今天|今日|今晚|明天|明日|后天|6[月.\/-](?:28|29|30)日?)\s*(?:[早晚]上?|21[点时]|21:00)?\s*(?:撤摊|收摊|截止|结束)?/g,(_,when)=>{
         s.end=when.startsWith('6')?Number(when.match(/2[89]|30/)[0]):today()+(/明/.test(when)?1:when==='后天'?2:0);return ' ';
-      })
-      .replace(/(不超过|预算(?:为|在)?|最高|至多|最多|不高于|低于|小于|不到|<=|≤|<)\s*¥?\s*(\d+(?:\.\d+)?)\s*(?:元|块钱|块)?(?:以内|以下|内)?|¥?\s*(\d+(?:\.\d+)?)\s*(?:元|块钱|块)?\s*(以内|以下|内)/g,(_,pre,n,other)=>{
-        s.cap=Number(n||other);s.strict=['低于','小于','不到','<'].includes(pre);return ' ';
-      })
+      });
+    const {words,cap,strict}=parseBudget(dated);
+    if(cap)Object.assign(s,{cap,strict});
+    const q=words
       .replace(/(?:有)?(?:优惠|折扣|打折|降价|特价)(?:价)?/g,()=>{s.onlyDeals=true;return ' ';})
       .replace(/宿舍生活|教材教辅|数码电器|运动装备|出行户外|宿舍|教材|数码|运动|出行/g,cat=>{s.category=cat.slice(0,2);return ' ';})
       .replace(/毕业(?:季)?集市|帮我找|我想买|找一下|搜一下|我要买|同学|摊主|摊位号?|号摊|撤摊|收摊/g,' ')
@@ -177,7 +189,7 @@
       commit(s);
     }
     if(op==='query'||op==='erase'){
-      requestAnimationFrame(()=>document.querySelector('.gf-search')?.scrollIntoView({block:'start'}));
+      requestAnimationFrame(()=>document.querySelector('.gf-search')?.scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()}));
     }
     if(op==='category')s.category=s.category===val?'全部':val;
     if(op==='today')s.end=s.end===today()?0:today();
@@ -232,8 +244,9 @@
     if(!target)return;
     const {db}=window.marketSnapshot();
     const state=stateFor(db);
+    if(state.query===el.value)return;
     state.query=el.value;
-    target.innerHTML=results(current,db,parsed(state));
+    window.marketMotion.refresh(()=>{target.innerHTML=results(current,db,parsed(state))},true);
     document.querySelector('.gf-erase').hidden=!el.value;
   }
   document.addEventListener('input',ev=>{
@@ -526,5 +539,5 @@
     if(close(dayOf(d))<=now())return '这一天已撤摊，请换一个较晚的日期，或关闭“上架到毕业集市”。';
     return '';
   }
-  window.campusFair={init,page,act,back,badge,editor,readEditor,validate,reset,live,codeOf,dayOf,today,minute,clearSelection};
+  window.campusFair={init,page,act,back,badge,editor,readEditor,validate,reset,live,codeOf,dayOf,today,minute,parseBudget,clearSelection};
 })();

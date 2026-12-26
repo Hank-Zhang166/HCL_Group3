@@ -219,14 +219,16 @@
     // Keep the selected row and its choices together, even below a study banner.
     if(typeof document!=='undefined'&&['go','open','apply','grade','max','dist','sort'].includes(action)){
       requestAnimationFrame(()=>{
-        const panel=document.querySelector('#market .br-browser');
+        const panel=document.querySelector('#mk-view .br-browser');
         if(!panel)return;
         const bounds=panel.getBoundingClientRect();
         const height=window.visualViewport?.height||window.innerHeight;
         const safe=Math.max(0,document.querySelector('#qBar')?.getBoundingClientRect().bottom||0)
           +(document.querySelector('#market .m-header')?.offsetHeight||0)+10;
-        if(bounds.bottom>height-155||bounds.top<safe-20)
-          window.scrollBy({top:bounds.top-safe,behavior:'instant'});
+        // During expansion the panel itself is still clipped to its previous height.
+        const bottom=panel.lastElementChild.getBoundingClientRect().bottom;
+        if(bottom>height-155||bounds.top<safe-20)
+          window.scrollBy({top:bounds.top-safe,behavior:window.marketMotion.scrollBehavior()});
       });
     }
     switch(action){

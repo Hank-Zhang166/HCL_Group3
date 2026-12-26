@@ -521,7 +521,7 @@
   function grid(items, event = false) {
     if (!items.length)
       return section(
-        `<div class="x-empty-icon">${icon('search',30)}</div><h3>还没找到符合条件的商品</h3><p>试试缩短关键词或放宽预算。也可以等新货上架时收到提醒。</p>${two(btn('resetFilter', '清空条件'), main('filterWish', '设新货提醒'))}`,
+        `<div class="x-empty-icon">${icon('search',30)}</div><h3>还没找到符合条件的商品</h3>${relaxSuggestion()}${two(btn('resetFilter', '清空条件'), main('filterWish', '设新货提醒'))}`,
         'm-empty',
       );
     return `<div class="m-grid">${items.slice(0,limit).map(p=>productTile(p,event)).join('')}</div>
@@ -543,23 +543,23 @@
     if (!words.every(word=>index.includes(word))) return -1;
     return title===words.join('')?6:words.every(word=>title.includes(word))?3:1;
   }
-  function results() {
-    const searching=page==='search' && !!norm(filter.q);
+  function results(criteria=filter,stock=all()) {
+    const searching=page==='search' && !!norm(criteria.q);
     const ranks=new Map();
-    const items=all().filter(p=>{
+    const items=stock.filter(p=>{
       if (isTarget(p) && !searching) return false;
-      if (!browse.match(p,filter)) return false;
-      if (filter.max && p.price>Number(filter.max)) return false;
-      if (p.dist>Number(filter.dist)) return false;
-      if (filter.grade && !['九成新','全新'].includes(p.grade)) return false;
+      if (!browse.match(p,criteria)) return false;
+      if (criteria.max && (criteria.strict?p.price>=Number(criteria.max):p.price>Number(criteria.max))) return false;
+      if (p.dist>Number(criteria.dist)) return false;
+      if (criteria.grade && !['九成新','全新'].includes(p.grade)) return false;
       if(!searching)return true;
-      const weight=matchScore(p,filter.q);
+      const weight=matchScore(p,criteria.q);
       if(weight<0)return false;
       ranks.set(p.id,weight);
       return true;
     });
-    if(filter.sort==='价格最低') items.sort((a,b)=>a.price-b.price);
-    else if(filter.sort==='距离最近') items.sort((a,b)=>a.dist-b.dist);
+    if(criteria.sort==='价格最低') items.sort((a,b)=>a.price-b.price);
+    else if(criteria.sort==='距离最近') items.sort((a,b)=>a.dist-b.dist);
     else if(searching) items.sort((a,b)=>ranks.get(b.id)-ranks.get(a.id)||a.dist-b.dist);
     else if(db.profile.residence!==nc.places[0])items.sort((a,b)=>a.dist-b.dist);
     return items;
@@ -606,10 +606,30 @@
     ${muted('校内认证只核验身份。商品与交易均为模拟。')}`;
   }
   function rememberSearch(){
-    const query=filter.q.trim();
+    const query=(filter.rawQuery ?? filter.q).trim();
     if(!query)return;
     db.history=[query,...(db.history||[]).filter(t=>t!==query)].slice(0,7);
     save();
+  }
+  function withoutFilter(key) {
+    const changes={
+      max:{max:'',autoPrice:false,strict:false,rawQuery:undefined},
+      cat:{cat:'全部',path:[]},dist:{dist:3000},grade:{grade:false},
+    };
+    return {...filter,...changes[key]};
+  }
+  function relaxSuggestion() {
+    if (page==='search') {
+      const stock=all();
+      const options=[['max','价格',filter.max],['dist','距离',filter.dist<3000],
+        ['grade','成色',filter.grade],['cat','分类',filter.cat!=='全部']];
+      for (const [key,label,active] of options) {
+        if (!active) continue;
+        const total=results(withoutFilter(key),stock).length;
+        if (total) return btn('relax:'+key,'放宽'+label+'限制，查看 '+total+' 件商品','m-btn m-soft');
+      }
+    }
+    return '<p>试试缩短关键词或放宽预算。也可以等新货上架时收到提醒。</p>';
   }
   function chips(){
     const previous=(db.history||[]).length;
@@ -619,15 +639,33 @@
   }
   function resultArea() {
     const items = results();
-    const priceText=filter.max?'最高 ¥'+esc(filter.max):'价格不限';
-    return `${filter.q?'':chips()}
-    <div class="m-even"><b>${items.length} 件商品</b>${(items.length?flat('filterWish',icon('bell',16)+' 有新货时提醒我'):'')}</div>
-    ${muted(`${esc(filter.cat)} · ${priceText} · ${filter.dist} 米内 · 仅核验校内身份`)}
+    const refined=filter.q||filter.max||filter.cat!=='全部'||filter.dist<3000||filter.grade||filter.sort!=='综合';
+    const count='<b>'+items.length+' 件商品</b>';
+    const jump=refined&&items.length?btn('viewResults','查看 '+count+icon('next',14),'x-see-results'):count;
+    const remove=(key,text)=>btn('loosen:'+key,text+icon('close',13),'br-tag','aria-label="移除'+text+'限制"');
+    const terms=[
+      filter.cat!=='全部' && remove('cat',esc([filter.cat,...filter.path].join(' / '))),
+      filter.max && remove('max',(filter.strict?'低于':'≤')+' ¥'+esc(filter.max)),
+      filter.dist<3000 && remove('dist',filter.dist+' 米内'),
+      filter.grade && remove('grade','九成新以上'),
+    ].filter(Boolean);
+    return `${refined?'':chips()}
+    <div class="m-even x-result-count">${jump}${items.length?flat('filterWish',icon('bell',16)+' 有新货时提醒我'):''}</div>
+    ${terms.length?'<div class="br-status x-search-tags">'+terms.join('')+'</div>':''}
+    ${muted(terms.length?'仅核验校内身份':'全部 · 价格不限 · 3000 米内 · 仅核验校内身份')}
     ${grid(items)}`;
+  }
+  function updateResults(typing = false) {
+    limit = 20;
+    window.marketMotion.refresh(() => { by('results').innerHTML = resultArea(); }, typing);
+  }
+  function applyFilters() {
+    limit = 20;
+    window.marketMotion.refresh(render);
   }
   function search() {
     const choice=(id,label,on)=>btn(id,label,'m-chip '+(on?'m-picked':''),'aria-pressed="'+!!on+'"');
-    return `<form id="x-find" class="m-search">${icon('search')}<input id="mk-query" type="search" maxlength="48" value="${esc(filter.q)}" placeholder="搜商品、摊主或地点" aria-label="商品搜索" enterkeyhint="search">${btn('submitQuery','搜索','x-go-search')}</form>
+    return `<form id="x-find" class="m-search">${icon('search')}<input id="mk-query" type="search" maxlength="48" value="${esc(filter.rawQuery ?? filter.q)}" placeholder="搜商品、摊主或地点" aria-label="商品搜索" enterkeyhint="search">${btn('submitQuery','搜索','x-go-search')}</form>
     ${catTabs()}
     <div class="x-refine">${two(field('max','最高价 / 元',filter.max,'不限','number'),select('dist','距离 / 米',filter.dist,[300,500,1000,3000]))}
      <div class="x-sorts">${['综合','价格最低','距离最近'].map(s=>choice('sort:'+s,s,filter.sort===s)).join('')}${choice('grade','九成新以上',filter.grade)}${flat('resetFilter','重置')}</div></div>
@@ -1428,7 +1466,7 @@
         save();track('更改居住区',db.profile.residence);window.marketBack();scan();return toast('已更新附近商品和自取柜');
       case 'browse':{
         const message=browse.act(id,filter);
-        limit=20;render();track('层级筛选',message);return;
+        applyFilters();track('层级筛选',message);return;
       }
       case 'fair': {
         const stall = db.fairFilters?.focus;
@@ -1495,35 +1533,51 @@
         return;
       }
       case 'topFilters':
-        window.scrollTo({top:0,behavior:'smooth'});
+        window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
+        return;
+      case 'viewResults':
+        by('query').blur();
+        by('results').scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()});
+        return;
+      case 'relax':
+      case 'loosen':
+        filter=withoutFilter(id);
+        applyFilters();
+        if (a==='relax') by('results').scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()});
         return;
       case 'clearRecent':
         db.recent=[]; save(); render(); return;
       case 'clearHistory':
-        db.history=[]; save(); render(); return;
+        db.history=[]; save();
+        window.marketMotion.refresh(() => { view.querySelector('.x-suggestions').outerHTML=chips(); });
+        return;
       case 'query': {
         const suggestions=db.history?.length ? db.history : ['耳机','自行车','计算器','台灯','保温杯'];
         by('query').value=suggestions[Number(id)] || '';
         return activate('submitQuery');
       }
-      case 'submitQuery':
-        filter.q=val('query');
+      case 'submitQuery': {
+        readQuery();
         rememberSearch();
-        limit=20;
+        by('query').value=filter.q;
+        delete filter.rawQuery;
         by('query').blur();
-        by('results').innerHTML=resultArea();
+        updateResults();
         track('提交检索',filter.q+' · '+results().length+' 件');
-        if (filter.q) later(()=>{
-          if(page!=='search')return;
-          by('results')?.scrollIntoView({block:'start',behavior:'instant'});
+        const submitted = by('results').querySelector('.x-result-count');
+        if (filter.q || filter.max) later(()=>{
+          // The keyboard may still be closing. A newer edit invalidates this scroll.
+          if(page!=='search' || !by('results').contains(submitted) || document.activeElement?.matches('input,select'))return;
+          by('results').scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()});
         },240);
         return;
+      }
       case 'undo':
         if (undoAction) { const restore=undoAction; undoAction=null; restore(); save(); render(); track('撤销','已恢复'); }
         return;
       case 'grade':
         filter.grade=!filter.grade;
-        limit=20;render();return;
+        applyFilters();return;
       case 'more': {
         const current=window.scrollY;
         limit+=20;
@@ -1532,25 +1586,20 @@
         return;
       }
       case 'cat':
-        limit=20;
         filter.cat = id;filter.path=[];
-        render();
+        applyFilters();
         track('切换分类', id);
         return;
       case 'sort':
-        limit=20;
         filter.sort = id;
-        render();
+        applyFilters();
         track('商品排序', id);
         return;
       case 'resetFilter':
-        limit=20;
         filter = freshFilter();
-        if (page === 'home') {
-          render();
-          return;
-        }
-        return go('search');
+        applyFilters();
+        if (page === 'search') window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
+        return;
       case 'favorite': {
         const on = db.fav.includes(id);
         db.fav = on ? db.fav.filter((k) => k !== id) : [...db.fav, id];
@@ -1733,7 +1782,7 @@
       case 'clearExtras':
         wishForm.grade=false;wishForm.cat='全部';wishForm.path=[];render();return;
       case 'filterWish':
-        return newWish({ name: filter.q, max: filter.max, dist: filter.dist,cat:filter.cat,grade:filter.grade,path:filter.path||[] });
+        return newWish({ name: filter.q, max: filter.strict?(Number(filter.max)-.01).toFixed(2):filter.max, dist: filter.dist,cat:filter.cat,grade:filter.grade,path:filter.path||[] });
       case 'editWish':
         return newWish(db.wishes.find((w) => w.id === id));
       case 'pauseWish': {
@@ -1874,13 +1923,7 @@
         days:Number(val('days')),notify:by('notify').checked});
       refreshWish();
     }
-    if (page === 'search') {
-      limit=20;
-      filter.q = val('query');
-      filter.max = val('max');
-      filter.dist = Number(val('dist'));
-      by('results').innerHTML = resultArea();
-    }
+    if (page === 'search' && !e.isComposing) readFilters(e.target);
     if (page === 'meet' || page === 'pickup') {
       appointment.point = val('point');
       appointment.time = val('time');
@@ -1889,6 +1932,33 @@
       for (const button of view.querySelectorAll('[data-mk^="time:"]'))
         button.classList.toggle('m-picked', button.dataset.mk === 'time:' + appointment.time);
     }
+  });
+  function readQuery() {
+    const raw=val('query');
+    if (raw===(filter.rawQuery ?? filter.q)) return false;
+    const {words,cap,strict}=fair.parseBudget(raw);
+    // Leave the text and caret alone until submit. A manually entered cap wins.
+    if (!filter.max || filter.autoPrice) {
+      filter.max=cap?String(cap):'';
+      filter.autoPrice=!!cap;
+      filter.strict=strict;
+      by('max').value=filter.max;
+    }
+    filter.q=words;
+    filter.rawQuery=cap?raw:undefined;
+    return true;
+  }
+  function readFilters(input) {
+    if (input.id==='mk-query' && !readQuery()) return;
+    if (input.id==='mk-max') {
+      Object.assign(filter,{max:val('max'),autoPrice:false,strict:false,rawQuery:undefined});
+      by('query').value=filter.q;
+    }
+    if (input.id==='mk-dist') filter.dist=Number(val('dist'));
+    updateResults(input.id !== 'mk-dist');
+  }
+  root.addEventListener('compositionend', e => {
+    if (page === 'search' && e.target.id === 'mk-query') readFilters(e.target);
   });
   root.addEventListener('change', async (e) => {
     const target = e.target;
@@ -1931,7 +2001,7 @@
       e.preventDefault();
       activate('send');
     }
-    if (e.target.id === 'mk-query') {
+    if (e.target.id === 'mk-query' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       activate('submitQuery');
     }

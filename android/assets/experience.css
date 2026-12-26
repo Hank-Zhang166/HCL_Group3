@@ -56,7 +56,19 @@ html,body{background:#f8f7f6}
 #market .x-sorts .m-chip{font-size:12px;padding:6px 8px}
 #market .x-suggestions{display:grid;gap:9px;margin:4px 0 12px}
 #market .x-suggestions .m-chip{max-width:100%;word-break:break-all}
+#market .x-result-count{flex-wrap:wrap;gap:6px}
+#market .x-see-results{min-height:38px;padding:6px 12px;border-radius:14px;background:var(--iris);color:white;font-weight:600;font-size:14px;gap:3px}
+#market .x-see-results svg{transform:rotate(90deg)}
+#market .x-search-tags{--br-accent:var(--iris)}
+#market .x-search-tags button{white-space:normal;max-width:100%;gap:3px}
+#market .x-search-tags svg{flex:none}
+@media(max-width:355px){
+ #market .x-see-results{padding-inline:9px;font-size:13px}
+ #market .x-result-count .m-flat{font-size:12px;padding-inline:7px}
+}
 #market .x-empty-icon{background:#f1e4f6;color:var(--iris);display:grid;place-items:center;width:62px;height:62px;border-radius:22px;margin:5px auto}
+#market .m-empty>.m-both{width:100%;max-width:370px}
+#market .m-empty>.m-both .m-btn{padding-inline:6px}
 #market .x-product{border-radius:24px;overflow:hidden;box-shadow:0 6px 15px #26133905;background:#fff}
 #market .x-cover{position:relative;border-radius:0;display:block}
 #market .x-product .m-heroimg{aspect-ratio:1.45;border-radius:0}
@@ -123,7 +135,13 @@ html,body{background:#f8f7f6}
  #market .x-tallies>span{min-width:39px}
  #market .x-tallies>span+span{padding-left:12px}
  #market .x-owner{font-size:16px}
- #market .x-sorts .m-chip{font-size:11px}
+ #market .x-refine{padding:10px;gap:8px}
+ #market .x-sorts{gap:4px;justify-content:space-between}
+ #market .x-sorts .m-chip{font-size:11px;padding-inline:5px}
+ #market .x-sorts .m-flat{font-size:12px;padding-inline:2px}
+}
+@media(max-height:640px){
+ #market[data-screen=search] .m-stack{gap:9px}
 }
 @media(prefers-reduced-motion:reduce){#market *,#market *:before,#market *:after{animation:none!important;transition:none!important}}
 #market .x-shop-head{display:flex;align-items:center;justify-content:space-between;padding:18px 17px;min-height:104px;gap:10px;border-radius:21px;background:linear-gradient(90deg,#f2e6fd 25%,#f3ebfbd1 56%,#f8e3f830),url(campus-fair.png) right center/cover}
