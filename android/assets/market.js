@@ -359,24 +359,53 @@
       toast('本机存储空间不足，请精简已上传的图片。');
     }
   }
+  function showPage(next, id, kind, scroll, relatedScroll) {
+    const update = () => {
+      page = next;
+      pid = id;
+      clearToast();
+      render();
+      if (scroll != null) window.scrollTo(0, scroll);
+      if (relatedScroll) view.querySelector('.x-related')?.scrollTo(relatedScroll, 0);
+    };
+    // Preserve the study's timing, checkpoints and in-page updates.
+    if (!kind || task || window.studyActive) return update();
+    let shared;
+    if (page === 'detail' && next === 'gallery' && pid === id) {
+      shared = {type:'photo', from:'product', to:'gallery', id};
+    } else if (page === 'gallery' && next === 'detail' && pid === id) {
+      shared = {type:'photo', from:'gallery', to:'product', id};
+    } else if (kind === 'back' && page === 'detail') {
+      shared = {type:'card', from:'product', to:'tile', id:pid};
+    } else if (kind === 'forward' && next === 'detail') {
+      shared = {type:'card', from:'tile', to:'product', id};
+    }
+    window.marketMotion.navigate({kind,shared}, update);
+  }
+  function showStall(previous) {
+    const current = db.fairFilters?.focus;
+    if (previous === current) return current ? render() : window.marketMotion.refresh(render);
+    showPage(page, pid, current ? 'forward' : 'back');
+  }
   function go(next, id = pid, replace = false) {
     if (next === 'home' && page !== 'home') filter = freshFilter();
     if (tabs.includes(next)) {
       stack = [];
-    } else if (!replace && (next !== page || id !== pid)) stack.push({ page, pid, scroll: scrollY, limit, filter:{...filter} });
+    } else if (!replace && (next !== page || id !== pid)) {
+      const relatedScroll = page === 'detail' ? view.querySelector('.x-related')?.scrollLeft : 0;
+      stack.push({ page, pid, scroll: scrollY, relatedScroll, limit, filter:{...filter} });
+    }
     if (next !== page) limit = 20;
-    page = next;
-    pid = id;
-    clearToast();
-    render();
-    window.scrollTo(0, 0);
+    const changed = next !== page || (next === 'detail' && id !== pid);
+    showPage(next, id, changed && (tabs.includes(next) ? 'tab' : 'forward'), 0);
     track(
       '页面',
       titles[page] + (['detail', 'trust', 'order', 'chat'].includes(page) ? ' · ' + get().name : ''),
     );
   }
   window.marketBack = function () {
-    if(page==='graduation'&&fair.back(db)){render();track('返回','毕业集市');return true;}
+    const stall = db.fairFilters?.focus;
+    if(page==='graduation'&&fair.back(db)){showStall(stall);track('返回','毕业集市');return true;}
     const state = stack.pop();
     if (page === 'home' && !state) return false;
     if (!state) {
@@ -384,12 +413,8 @@
       return true;
     }
     if(state.filter)filter=state.filter;
-    clearToast();
-    page = state.page;
-    pid = state.pid;
     limit = state.limit || 20;
-    render();
-    window.scrollTo(0, state.scroll);
+    showPage(state.page, state.pid, 'back', state.scroll, state.relatedScroll);
     track('返回', titles[page]);
     return true;
   };
@@ -1359,6 +1384,7 @@
     return `<nav class="m-nav" aria-label="主导航">${tabs.map((t, i) => btn(t, `<span>${icon(['store', 'ask', 'plus', 'inbox', 'user'][i], 23)}</span>${['集市', '帮我找', '发布', '消息', '我的'][i]}${t === 'inbox' && db.notices.some((a) => !a.read) ? '<i class="m-dot"></i>' : ''}`, `${t === active ? 'm-now' : ''} ${i === 2 ? 'm-pub' : ''}`)).join('')}</nav>`;
   }
   function render() {
+    window.marketMotion.finish();
     const title = page==='wish'&&editingWish?'修改新货提醒':titles[page];
     view.dataset.screen=page;
     document.title = `${title} · 清闲易刻`;
@@ -1405,11 +1431,12 @@
         limit=20;render();track('层级筛选',message);return;
       }
       case 'fair': {
+        const stall = db.fairFilters?.focus;
         const dest=fair.act(id,db);
         track('毕业集市',id);
         if(dest===false)return;
         if(dest==='graduation')return go('graduation');
-        render();return;
+        showStall(stall);return;
       }
       case 'blockNow':
       case 'fileReport':{
