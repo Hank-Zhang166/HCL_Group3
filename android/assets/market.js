@@ -18,9 +18,10 @@
     search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM16 16l5 5',
     check: 'm5 12 5 5L20 7',
     shield: 'M12 2 4 5v6c0 5 3 8.5 8 11 5-2.5 8-6 8-11V5ZM8.5 11.5l2.5 2.5 5-5',
-    heart: 'M12 21 4 13a5.7 5.7 0 0 1 8-8 5.7 5.7 0 0 1 8 8Z',
     pin: 'M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 0 1 14 0ZM14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
     clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l4 2',
+    grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    reset: 'M4 11a8 8 0 1 1 2 6M4 5v6h6',
     tune: 'M3 7h10m4 0h4M3 17h4m4 0h10M13 4h4v6h-4ZM7 14h4v6H7Z',
     close: 'M5 5l14 14M19 5 5 19',
     box: 'm3 7 9-4 9 4v10l-9 4-9-4ZM3 7l9 4 9-4M12 11v10M7 5l9 4',
@@ -185,7 +186,7 @@
   }));
   const sample = window.campusCatalog(originalItems);
   const nc=window.neighborhood, fair=window.campusFair, browse=window.campusBrowse;
-  fair.init(sample);
+  fair.init(sample, favorite);
   browse.init(sample);
   const categories = ['全部', '教材', '宿舍', '出行', '运动', '数码'];
   const blankDraft = () => ({
@@ -523,7 +524,7 @@
     const on = db.fav.includes(p.id);
     return btn(
       'favorite:' + p.id,
-      icon('heart', compact ? 17 : 22, on),
+      icon('star', compact ? 19 : 23, on),
       `${compact ? 'm-fav' : 'm-round'} ${on ? 'm-faved' : ''}`,
       `aria-label="${on ? '取消收藏' : '收藏'}${esc(p.name)}" aria-pressed="${on}"`,
     );
@@ -601,11 +602,11 @@
   function quickIcon(mark){
     if(mark==='box')return '<img class="x-host" src="locker-mark.svg" alt="">';
     const paths={
-      heart:'<path fill="#ae405d" d="M7 17h12l5 5h16v17H7z"/><rect x="11" y="9" width="24" height="24" rx="3" transform="rotate(10 20 20)" fill="#fffbeb"/><path fill="url(#gem-heart)" d="M4 21h39l-3 17q0 3-4 3H11q-3 0-4-3Z"/><path fill="#fffbec" d="M24 27c-6-7-12 2 0 9 12-7 6-16 0-9"/>',
+      favorites:'<path fill="#ae405d" d="M7 17h12l5 5h16v17H7z"/><rect x="11" y="9" width="24" height="24" rx="3" transform="rotate(10 20 20)" fill="#fffbeb"/><path fill="url(#gem-favorites)" d="M4 21h39l-3 17q0 3-4 3H11q-3 0-4-3Z"/><path fill="#fff8d8" stroke="#fff8d8" stroke-linejoin="round" d="m24 24 2.2 4.5 5 .7-3.6 3.5.8 5-4.4-2.4-4.4 2.4.8-5-3.6-3.5 5-.7Z"/>',
       clock:'<g transform="rotate(-12 24 24)"><rect x="9" y="7" width="27" height="34" rx="5" fill="#277c70"/><rect x="12" y="6" width="26" height="32" rx="4" fill="#fff8e9"/><path stroke="#75b6a2" stroke-linecap="round" stroke-width="3" d="M18 13h13m-13 6h8"/></g><circle cx="29" cy="29" r="15" fill="url(#gem-clock)"/><circle cx="29" cy="29" r="11.6" fill="#f6fffa"/><path d="M29 22v7l5 3" fill="none" stroke="#2c7267" stroke-linecap="round" stroke-width="2.8"/>',
       store:'<path fill="#b56836" d="M8 18h32v22H8z"/><path fill="#fff9dc" d="M11 21h26v14H11z"/><rect x="5" y="34" width="38" height="7" rx="2" fill="url(#gem-store)"/><path fill="#83516a" d="M15 27h10v7H15zm12-3h6v10h-6z"/><path fill="#fffbef" d="M4 17l6-10h28l6 10c0 8-8 8-8 3 0 6-8 6-8 0 0 6-8 6-8 0 0 6-8 6-8 0-1 5-8 5-8-3"/><path fill="url(#gem-store)" d="M4 17l6-10h6l-4 10c0 9-8 9-8 0m16 0 1-10h6l1 10c0 9-8 9-8 0m16 0-4-10h6l6 10c0 9-8 9-8 0"/>'
     };
-    const [a,b]=({heart:['#ff97a3','#d73b67'],clock:['#69ccb0','#147568'],store:['#ffb955','#d26927']})[mark];
+    const [a,b]=({favorites:['#ff97a3','#d73b67'],clock:['#69ccb0','#147568'],store:['#ffb955','#d26927']})[mark];
     return `<svg viewBox="0 0 48 48" width="39" height="39" aria-hidden="true"><defs><linearGradient id="gem-${mark}" x2="0.3" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>${paths[mark]}</svg>`;
   }
   function home() {
@@ -614,7 +615,7 @@
     const pickup = pending.find(([,o])=>o.mode==='自提');
     const actions = [
       ['station','box','自取柜','violet'],
-      ['favorites','heart','收藏夹','coral'],
+      ['favorites','favorites','收藏夹','coral'],
       ['recent','clock','浏览足迹','sage'],
       ['graduation','store','毕业集市','amber']
     ];
@@ -661,7 +662,9 @@
     const items = results();
     const refined=filter.q||filter.max||filter.cat!=='全部'||filter.dist<3000||filter.grade||filter.sort!=='综合';
     const count='<b>'+items.length+' 件商品</b>';
-    const jump=refined&&items.length?btn('viewResults','查看 '+count+icon('next',14),'x-see-results'):count;
+    const resultLabel=refined && items.length && !filter.folded
+      ? btn('viewResults',icon('grid',16)+'查看 '+count,'x-see-results')
+      : count;
     const remove=(key,text)=>btn('loosen:'+key,text+icon('close',13),'br-tag','aria-label="移除'+text+'限制"');
     const terms=[
       filter.cat!=='全部' && remove('cat',esc([filter.cat,...filter.path].join(' / '))),
@@ -669,8 +672,8 @@
       filter.dist<3000 && remove('dist',filter.dist+' 米内'),
       filter.grade && remove('grade','九成新以上'),
     ].filter(Boolean);
-    return `${refined?'':chips()}
-    <div class="m-even x-result-count">${jump}${items.length?flat('filterWish',icon('bell',16)+' 有新货时提醒我'):''}</div>
+    return `${refined||filter.folded?'':chips()}
+    <div class="m-even x-result-count">${resultLabel}${items.length?flat('filterWish',icon('bell',16)+' 新货提醒'):''}</div>
     ${terms.length?'<div class="br-status x-search-tags">'+terms.join('')+'</div>':''}
     ${muted(terms.length?'仅核验校内身份':'全部 · 价格不限 · 3000 米内 · 仅核验校内身份')}
     ${grid(items)}`;
@@ -683,15 +686,49 @@
     limit = 20;
     window.marketMotion.refresh(render);
   }
+  function searchHeader() {
+    const sorts=['综合','价格最低','距离最近'].map(s=>btn('sort:'+s,s,
+      'x-sort'+(filter.sort===s?' m-picked':''),'aria-pressed="'+(filter.sort===s)+'"')).join('');
+    return `<header class="m-header x-search-head" aria-label="逛集市">
+      <div class="m-row">${btn('back',icon('back',23),'m-round','aria-label="返回"')}
+        <form id="x-find" class="m-search" role="search">${icon('search',19)}<input id="mk-query" type="search" maxlength="48" value="${esc(filter.rawQuery ?? filter.q)}" placeholder="搜商品、摊主或地点" aria-label="商品搜索" enterkeyhint="search">${btn('submitQuery','搜索','x-go-search')}</form>
+      </div>
+      <div class="x-sorts" role="group" aria-label="排序与筛选">${sorts}
+        ${btn('topFilters',icon('tune',16)+'<span>调整筛选</span>','x-adjust','aria-controls="mk-filters"')}
+      </div>
+    </header>`;
+  }
   function search() {
-    const choice=(id,label,on)=>btn(id,label,'m-chip '+(on?'m-picked':''),'aria-pressed="'+!!on+'"');
-    return `<form id="x-find" class="m-search">${icon('search')}<input id="mk-query" type="search" maxlength="48" value="${esc(filter.rawQuery ?? filter.q)}" placeholder="搜商品、摊主或地点" aria-label="商品搜索" enterkeyhint="search">${btn('submitQuery','搜索','x-go-search')}</form>
-    ${catTabs()}
-    <div class="x-refine">${two(field('max','最高价 / 元',filter.max,'不限','number'),select('dist','距离 / 米',filter.dist,[300,500,1000,3000]))}
-     <div class="x-sorts">${['综合','价格最低','距离最近'].map(s=>choice('sort:'+s,s,filter.sort===s)).join('')}${choice('grade','九成新以上',filter.grade)}${flat('resetFilter','重置')}</div></div>
+    return `<div id="mk-filters" class="x-filters" ${filter.folded?'inert':''}><div>
+      ${catTabs()}
+      <div class="x-refine">
+        ${two(field('max','最高价 / 元',filter.max,'不限','number'),select('dist','距离 / 米',filter.dist,[300,500,1000,3000]))}
+        <div class="m-even">
+          ${btn('grade','<span>'+icon('check',14)+'</span>九成新以上','x-grade','aria-pressed="'+filter.grade+'"')}
+          ${flat('resetFilter',icon('reset',15)+'重置')}
+        </div>
+      </div>
+    </div></div>
     <div id="mk-results" class="m-col m-dense">${resultArea()}</div>`;
   }
-
+  // A scrolled-away filter panel should come back into view on the first tap.
+  function syncFilterAction() {
+    if (page!=='search') return;
+    const control=view.querySelector('.x-adjust');
+    const visible=!filter.folded && scrollY<48;
+    if (control.getAttribute('aria-expanded')===String(visible)) return;
+    control.setAttribute('aria-expanded',visible);
+    control.querySelector('span').textContent=visible?'收起筛选':'调整筛选';
+  }
+  window.addEventListener('scroll',syncFilterAction,{passive:true});
+  function setFiltersFolded(folded) {
+    by('query').blur();
+    filter.folded=folded;
+    by('filters').toggleAttribute('inert',folded);
+    window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
+    syncFilterAction();
+    updateResults();
+  }
   function stats(p) {
     const r = db.reviews[p.id],
       n = p.n + (r ? 1 : 0);
@@ -1477,12 +1514,14 @@
     document.title = `${title} · 清闲易刻`;
     const head =
       page === 'home'
-        ? `<header class="m-top"><span class="m-brand">${icon('store', 23)}</span><span class="m-word">清闲易刻</span>${btn('residence',icon('pin',13)+'<span>'+esc(nc.short[nc.places.indexOf(db.profile.residence)]||'居住区')+'</span>⌄','nc-loc','aria-label="更改我的居住区"')}<span class="m-push"></span>${studyLink()}</header>`
-        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='graduation'?'':page !== 'search' ? btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"') : btn('topFilters',icon('tune',15)+' 搜索与筛选','m-chip')}</header>`;
+        ? `<header class="m-top"><span class="m-brand">${icon('store', 23)}</span><span class="m-word">清闲易刻</span>${btn('residence',icon('pin',13)+'<span>'+esc(nc.short[nc.places.indexOf(db.profile.residence)]||'居住区')+'</span>','nc-loc','aria-label="更改我的居住区"')}<span class="m-push"></span>${studyLink()}</header>`
+        : page === 'search' ? searchHeader()
+        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='graduation'?'':btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"')}</header>`;
     root.dataset.screen=page;
     view.innerHTML =
       head + `<main class="m-stack"><div id="mk-error" role="alert" hidden></div>${screen()}</main>`;
     dock.innerHTML = navigation();
+    syncFilterAction();
   }
   function warn(text) {
     const e = by('error');
@@ -1582,17 +1621,18 @@
         return;
       }
       case 'topFilters':
-        window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
+        setFiltersFolded(view.querySelector('.x-adjust').getAttribute('aria-expanded')==='true');
         return;
       case 'viewResults':
-        by('query').blur();
-        by('results').scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()});
+        setFiltersFolded(true);
+        view.querySelector('.x-adjust').focus({preventScroll:true});
         return;
       case 'relax':
       case 'loosen':
         filter=withoutFilter(id);
+        if (a==='relax') filter.folded=true;
         applyFilters();
-        if (a==='relax') by('results').scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()});
+        if (a==='relax') window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
         return;
       case 'clearRecent':
         db.recent=[]; save(); render(); return;
@@ -1610,15 +1650,8 @@
         rememberSearch();
         by('query').value=filter.q;
         delete filter.rawQuery;
-        by('query').blur();
-        updateResults();
+        setFiltersFolded(true);
         track('提交检索',filter.q+' · '+results().length+' 件');
-        const submitted = by('results').querySelector('.x-result-count');
-        if (filter.q || filter.max) later(()=>{
-          // The keyboard may still be closing. A newer edit invalidates this scroll.
-          if(page!=='search' || !by('results').contains(submitted) || document.activeElement?.matches('input,select'))return;
-          by('results').scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()});
-        },240);
         return;
       }
       case 'undo':
@@ -1642,6 +1675,7 @@
       case 'sort':
         filter.sort = id;
         applyFilters();
+        if (page==='search') window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
         track('商品排序', id);
         return;
       case 'resetFilter':
@@ -2003,7 +2037,11 @@
     return true;
   }
   function readFilters(input) {
-    if (input.id==='mk-query' && !readQuery()) return;
+    if (input.id==='mk-query') {
+      if (!readQuery()) return;
+      // A new keyword in the pinned search box starts at the first match.
+      if (scrollY>0) window.scrollTo(0,0);
+    }
     if (input.id==='mk-max') {
       Object.assign(filter,{max:val('max'),autoPrice:false,strict:false,rawQuery:undefined});
       by('query').value=filter.q;

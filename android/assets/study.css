@@ -1,7 +1,8 @@
 body.qx-session{--study-height:54px;padding-top:var(--study-height)}
 body.qx-cover{overflow:hidden}
 #market button.q-choose,#qx-study button.q-choose{display:flex;align-items:center;justify-content:space-between;text-align:left;border:1px solid #e6dfe7;border-radius:13px;width:100%;min-height:48px;background:white;padding:10px 14px;color:#302437;font-size:15px;font-weight:400}
-button.q-choose:after{content:"";width:7px;height:7px;border-right:1.5px solid #705976;border-bottom:1.5px solid #705976;transform:rotate(45deg) translateY(-2px)}
+button.q-choose:after{content:"";flex:none;width:14px;height:14px;background:#705976;clip-path:polygon(10% 34%,19% 25%,50% 56%,81% 25%,90% 34%,50% 74%)}
+#market input[type=time]+button.q-choose:after{clip-path:none;border-radius:50%;border:1.5px solid #705976;background:linear-gradient(#705976 0 0) 50% 2px/1.5px 6px no-repeat,linear-gradient(#705976 0 0) 8px 50%/4px 1.5px no-repeat}
 #qx-picker{width:min(90%,440px);max-height:78%;padding:18px;border:0;border-radius:24px;color:#322239;box-shadow:0 8px 40px #30173824}
 #qx-picker::backdrop{background:#281b336e}
 #qx-picker #qOptions{display:grid;gap:5px;margin-top:10px}

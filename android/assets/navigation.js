@@ -87,7 +87,7 @@
     return {
       role, card, img, frame, image, radii, mask, shadow:style.boxShadow,
       caption, captionRect:box(caption),
-      badges:card.querySelectorAll('.m-fav,.x-enlarge,.gf-heart,.gf-when'),
+      badges:card.querySelectorAll('.m-fav,.x-enlarge,.gf-when'),
       clip:'inset(' + [top,innerWidth-right,innerHeight-bottom,left].map(px).join(' ') + ')',
     };
   }
@@ -186,9 +186,9 @@
     const level = panel && panel.querySelector('.br-level');
     const choices = new Map();
     if (!typing) {
-      for (const button of view.querySelectorAll('.x-sorts .m-chip,.br-toggle,.gf-quick button,.gf-tabs button')) {
+      for (const button of view.querySelectorAll('.x-sort,.x-grade,.br-toggle,.gf-quick button,.gf-tabs button')) {
         const {backgroundColor,color,borderColor} = getComputedStyle(button);
-        const on = button.matches('[aria-pressed=true],.br-on');
+        const on = button.matches('[aria-pressed=true],[aria-expanded=true],.br-on');
         choices.set(button.dataset.mk,{button,on,style:{backgroundColor,color,borderColor}});
       }
     }
@@ -212,7 +212,7 @@
       for (const button of el.querySelectorAll('[data-mk]')) button.removeAttribute('data-mk');
       results.prepend(el);
     }
-    const open = {height:px(el.offsetHeight), margin:getComputedStyle(el).margin, opacity:1};
+    const open = {height:px(el.getBoundingClientRect().height), margin:getComputedStyle(el).margin, opacity:1};
     const closed = {height:'0px', margin:'0 0 -' + getComputedStyle(results).rowGap, opacity:0};
     play(el, (after ? [closed,open] : [open,closed]).map(frame => ({
       ...frame, overflow:'clip', alignContent:'start',

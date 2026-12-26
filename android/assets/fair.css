@@ -1,7 +1,8 @@
 /* Graduation market. The same price, booth and closing time follow a listing into its detail page. */
 #market .gf-main{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 #market .gf-main button[hidden], #market .gf-main [hidden]{display:none}
-#market .gf-hero{position:relative;isolation:isolate;border-radius:20px;background:linear-gradient(121deg,#502066 0%,#7b357f 53%,#c87894 100%);overflow:hidden;box-shadow:0 4px 14px #43124a10;color:white}
+#market .gf-hero{border-radius:20px;overflow:hidden;box-shadow:0 4px 14px #43124a10;background:#fff8f0}
+#market .gf-banner{position:relative;isolation:isolate;background:linear-gradient(121deg,#502066 0%,#7b357f 53%,#c87894 100%);overflow:hidden;color:white}
 #market .gf-art{height:100%;width:46%;position:absolute;right:-1%;top:0;z-index:-1;pointer-events:none}
 #market .gf-body{display:grid;justify-items:start;padding:12px 0 12px 17px;gap:0;line-height:1.3}
 #market .gf-body>b{font-size:11px;letter-spacing:1px;font-weight:600;color:#ffdfac}
@@ -9,28 +10,40 @@
 #market .gf-body .gf-left{display:flex;align-items:center;gap:4px;color:#f9e2f6;font-size:12px}
 #market .gf-body .gf-time{margin:1px 0;font-size:23px;line-height:1.26;color:#ffe8a7;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:1px}
 #market .gf-body small{font-size:11px;color:#f9dded}
-#market .gf-info summary{font-size:11px;color:#fff;list-style:none;display:flex;justify-content:center;align-items:center;gap:3px;background:#36163ecc;position:absolute;right:9px;bottom:9px;border-radius:14px;padding:7px 9px;cursor:pointer}
+/* The summary sits above the disclosure's top edge, even when the text wraps. */
+#market .gf-info{position:relative}
+#market .gf-info summary{position:absolute;right:9px;bottom:calc(100% + 8px);display:flex;align-items:center;gap:3px;min-height:36px;padding:0 10px;cursor:pointer;list-style:none;border-radius:18px;background:#391640e6;color:#fff;font-size:12px;font-weight:550}
 #market .gf-info summary::-webkit-details-marker{display:none}
-#market .gf-info[open] summary{bottom:auto;top:8px}
-#market .gf-info[open] .gf-art{top:0}
+#market .gf-info summary svg{transition:transform .16s ease}
 #market .gf-info[open] summary svg{transform:rotate(180deg)}
-#market .gf-info>div{font-size:12px;color:#5b3f5b;background:#fff7ee;line-height:1.65;padding:13px 16px}
+#market .gf-info dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px 13px;margin:0;padding:14px 16px;line-height:1.65;font-size:13px}
+#market .gf-info dt{font-weight:700;color:var(--iris)}
+#market .gf-info dd{margin:0;color:#4d3b50}
 #market .gf-filters{display:grid;gap:7px}
 #market .gf-tabs{display:flex;background:#ede8ef;padding:4px;border-radius:15px;gap:4px}
 #market .gf-tabs button{flex:1;min-height:37px;border-radius:12px;font-size:14px;font-weight:550;gap:4px;color:#6d6170}
 #market .gf-tabs [aria-pressed=true]{background:#fff;color:#74267e;box-shadow:0 2px 5px #37133d11}
-#market .gf-cats,#market .gf-quick,#market .gf-count,#market .gf-shop-bottom,#market .gf-shop-top,#market .gf-options>div{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#market .gf-cats,#market .gf-count,#market .gf-shop-bottom,#market .gf-shop-top,#market .gf-options>div{display:flex;align-items:center;justify-content:space-between;gap:5px}
 #market .gf-cats button{padding:0 1px;min-height:34px;font-size:14px;font-weight:500;position:relative;color:#716675}
 #market .gf-cats button[aria-pressed=true]{font-weight:750;color:var(--iris)}
 #market .gf-cats button[aria-pressed=true]:after{content:'';background:#863392;width:18px;height:3px;position:absolute;bottom:-1px;border-radius:4px}
-#market .gf-quick{flex-wrap:wrap}
-#market .gf-chip{border-radius:11px;font-size:12px;font-weight:500;line-height:1.3;min-height:34px;padding:6px 10px;gap:2px;background:#fff;border:1px solid #eae3eb;color:#524659}
-#market .gf-more{color:#732677;font-size:13px;gap:3px;min-height:34px;flex:none;font-weight:600}
-#market .gf-chip[aria-pressed=true],#market .gf-more[aria-pressed=true]{border-color:#e4cfe8;color:#732677;background:#f2e5f5;font-weight:650}
-#market .gf-more[aria-pressed=true]{border-radius:11px;padding:0 6px}
-#market .gf-options{display:grid;gap:6px;padding:12px 10px;border:1px solid #ece4ef;background:#fff;border-radius:14px}
-
-#market .gf-options .gf-chip{font-size:12px;padding:4px 0}
+/* Each shortcut keeps its touch area when the check mark appears. */
+#market .gf-quick{
+  display:grid;border-top:1px solid #eae4eb;
+  grid-template-columns:minmax(max-content,1.1fr) minmax(max-content,1.1fr) minmax(max-content,1fr) minmax(max-content,.8fr);
+}
+#market .gf-quick button{min-height:44px;white-space:nowrap}
+#market .gf-quick button:first-child{justify-content:flex-start}
+#market .gf-quick .gf-more{justify-content:flex-end}
+#market .gf-chip[aria-pressed=false] svg{visibility:hidden}
+#market .gf-chip{font-size:13px;font-weight:500;min-height:40px;gap:3px;color:#524659}
+#market .gf-more{color:var(--iris);font-size:13px;gap:4px;min-height:38px;flex:none;font-weight:600}
+#market .gf-chip[aria-pressed=true],#market .gf-more[aria-expanded=true]{color:var(--iris);font-weight:700}
+#market .gf-chip:active{background:#f1eaf3}
+#market .gf-options{display:grid;gap:5px;padding:12px 14px;border:1px solid #eee8ef;background:#fff;border-radius:16px}
+#market .gf-options b{font-weight:650;font-size:13px}
+#market .gf-options b+div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-bottom:1px solid #f2edf3;margin-bottom:4px}
+#market .gf-options .gf-chip{justify-content:flex-start}
 #market .gf-options label{font-size:13px;font-weight:600;margin-top:5px}
 #market .gf-options input{border:1px solid #e9deea;border-radius:12px;font-size:15px;padding:11px 12px;flex:1;min-width:0}
 #market button.gf-apply{background:var(--iris);color:#fff;padding:10px 14px;border-radius:12px;font-size:14px;font-weight:600}
@@ -45,10 +58,6 @@
 #market .gf-image{display:block;position:absolute;width:100%;height:100%;inset:0;object-fit:cover}
 #market .gf-product .gf-when{display:inline-flex;position:absolute;top:9px;left:8px;align-items:center;font-weight:600;font-size:11px;background:#402046d9;color:#fff;line-height:1;padding:6px 8px;border-radius:8px}
 #market .gf-product .gf-today{color:white;background:#ab4030f2}
-#market .gf-product .gf-heart{position:absolute;right:2px;top:1px;width:42px;height:42px;color:#5c4665}
-#market .gf-product .gf-heart:before{content:'';position:absolute;background:#fffffff0;inset:5px;border-radius:50%;box-shadow:0 1px 3px #36143514}
-#market .gf-product .gf-heart svg{position:relative}
-#market .gf-product .gf-heart[aria-pressed=true] svg{fill:#c83455;color:#c83455}
 #market .gf-copy{display:flex;flex-direction:column;gap:5px;padding:10px 10px 11px;flex:1}
 #market .gf-copy>b{font-size:14px;font-weight:650;line-height:1.42}
 #market .gf-copy small{font-size:11px}
@@ -96,6 +105,7 @@
 #market .gf-slogan{background:var(--paper);color:var(--glaze);border-radius:12px;padding:9px 10px;font-size:13px}
 #market .gf-inventory{gap:9px}
 #market .gf-inventory h3{font-size:14px;line-height:1.5;margin-top:4px}
+#market .gf-row .gf-copy small{display:flex;align-items:center}
 #market .gf-row{display:flex;align-items:center;gap:5px;border:1px solid #eee7ea;background:white;border-radius:17px;padding:9px;scroll-margin-bottom:190px}
 #market .gf-row.gf-selected{background:#faf1fc;border-color:#bb7cbe;box-shadow:0 2px 6px #762b800a}
 #market .gf-row .gf-row-item{flex:1;text-align:left;gap:9px;justify-content:flex-start}
@@ -112,7 +122,7 @@
 #market .gf-total strong{font-size:19px;color:#a63624;font-weight:750}
 #market .gf-total small{width:100%;color:#7d637d}
 #market .gf-basket .gf-inspect{font-size:13px;color:var(--iris);gap:1px;font-weight:650;padding:7px 0;margin:-3px 0}
-#market .gf-inspect[aria-pressed=false] svg{transform:rotate(180deg)}
+#market .gf-inspect[aria-expanded=false] svg{transform:rotate(180deg)}
 #market .gf-agree{min-height:47px;padding:0 15px;border-radius:15px;color:white;background:linear-gradient(117deg,#943696,#65206c);font-size:15px;font-weight:650;flex:none}
 #market .gf-review{padding:7px 12px;max-height:min(30vh,285px);overflow-y:auto;overscroll-behavior:contain;border-bottom:1px solid #ebdfea}
 #market .gf-review>div{display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:13px}
@@ -132,8 +142,7 @@
 #market .gf-enroll .m-field select{width:100%}
 @media(max-width:360px){
   #market .gf-hero .gf-body{padding-left:13px}
-  #market .gf-chip{font-size:11px;padding:6px 7px}
-  #market .gf-quick{gap:3px}
+  #market .gf-chip{font-size:12px;gap:2px}
   #market .gf-quick .gf-more{font-size:12px}
   #market .gf-copy{padding:9px 8px}
   #market .gf-copy b{font-size:13px}
@@ -152,9 +161,6 @@
 #market .gf-search:focus-within{border-color:var(--iris);box-shadow:0 0 0 2px #87328716}
 #market .gf-search .gf-erase{width:31px;height:36px;color:#745a76}
 #market .gf-search .gf-submit{background:var(--iris);color:white;border-radius:12px;min-height:39px;padding:0 14px;font-weight:650;font-size:14px}
-#market .gf-options b{font-weight:600;font-size:13px}
-#market .gf-options b+div{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:5px;margin-bottom:5px}
-#market .gf-options b+div button.gf-chip{padding:6px 9px}
 #market .gf-edit-title{display:flex;gap:6px;align-items:center;color:var(--iris);font-weight:700}
 #market .gf-enroll .m-toggle{padding:3px 1px}
 #market .gf-enroll .m-toggle b{font-size:14px}
