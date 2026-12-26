@@ -260,6 +260,7 @@
     success = false,
     context = 0;
   let wishForm, appointment, review, editingWish;
+  const chatDrafts = new Map();
   function currentDraft() {
     const editing = page==='edit' || (['preview','versions','why'].includes(page) && stack.at(-1)?.page==='edit');
     return editing ? db.edits[pid] : db.draft;
@@ -436,6 +437,7 @@
   };
   window.marketReset = function (n = 0) {
     ++context;
+    chatDrafts.clear();
     task = Number(n);
     db = task ? nc.seed(blank()) : loadDb();
     fair.reset();
@@ -462,6 +464,7 @@
     if (!task || source?.task !== task) return;
     const saved = structuredClone(source);
     separateDrafts(saved.db);
+    chatDrafts.clear();
     ++context;
     clearToast();
     success = false;
@@ -793,7 +796,7 @@
       ${conversations.at(-1)?.mine?'<div class="x-typing">对方正在输入<span>...</span></div>':''}</div>
       ${nc.tools(db,p)}<div class="x-quick">${suggestions.map(q=>btn('phraseChat:'+q,q,'m-chip')).join('')}</div>
       ${two(btn('meet','约面交'),btn('pickup','自取柜'))}
-      <div class="x-composer"><input type="text" id="mk-msg" maxlength="200" placeholder="给摊主发消息…" aria-label="聊天消息" enterkeyhint="send">${main('send','发送')}</div>`;
+      <div class="x-composer"><input type="text" id="mk-msg" maxlength="200" value="${esc(chatDrafts.get(pid)?.text)}" placeholder="给摊主发消息…" aria-label="聊天消息" enterkeyhint="send">${main('send','发送')}</div>`;
   }
   // Every piece is locked by the same appointment. Read one entry per ticket after JSON reload.
   const tickets=()=>Object.entries(db.orders).filter(([id,o])=>!o.ids||o.ids[0]===id);
@@ -1112,18 +1115,21 @@
       achieve(3, '已开启 35 元以内的羽毛球拍提醒，并找到 32 元的单拍');
   }
   function inbox() {
-    const messages = Object.entries(db.messages).filter(([, m]) => m.length).reverse()
-      .sort((a,b)=>(b[1].at(-1).at||0)-(a[1].at(-1).at||0));
+    const lastUpdate = id => Math.max(chatDrafts.get(id)?.at||0,db.messages[id]?.at(-1)?.at||0);
+    const messages = [...new Set([...Object.keys(db.messages),...chatDrafts.keys()])].reverse()
+      .filter(id=>db.messages[id]?.length||chatDrafts.has(id))
+      .sort((a,b)=>lastUpdate(b)-lastUpdate(a));
     const orders = activeTickets();
     const history = tickets().filter(([,o])=>!inProgress(o));
     const stock=all();
     const notices=[...new Set(db.notices.map(a=>a.wid))].map(id=>db.wishes.find(w=>w.id===id)).filter(w=>w&&stock.some(p=>matches(w,p)));
     const jump=[['threads','会话',messages.length],['orders','进行中',orders.length],['alerts','新货提醒',notices.length]];
     const nav='<div class="mi-links" aria-label="快速定位">'+jump.map(([id,name,n])=>btn('inboxAt:'+id,esc(name)+' <b>'+n+'</b>','mi-jump')).join('')+'</div>';
-    const threads='<h2 id="mk-threads">最近会话</h2>'+(messages.length ? list(messages.map(([id,m])=>{
-      const q=get(id),last=m.at(-1);
+    const threads='<h2 id="mk-threads">最近会话</h2>'+(messages.length ? list(messages.map(id=>{
+      const q=get(id),last=db.messages[id]?.at(-1),draft=chatDrafts.get(id);
+      const summary=nc.blocked(db,q)?'已拉黑 · '+esc(last?.text):draft?'<strong class="x-draft-label">草稿</strong> '+esc(draft.text):(last?.mine?'我说 · ':'')+esc(last?.text);
       return btn('chat:'+id,photo(q,'m-th')+'<span><b>'+esc(q.seller)+'同学 · '+esc(q.name)+'</b><small>'+
-        (nc.blocked(db,q)?'已拉黑 · ':last.mine?'我说 · ':'')+esc(last.text)+'</small></span>'+icon('next',16),'mi-thread');
+        summary+'</small></span>'+icon('next',16),'mi-thread');
     }).join('')):status('联系摊主后，可在这里接着聊。'));
     const alerts='<h2 id="mk-alerts">新货提醒</h2>'+(notices.length?notices.map(w=>{
       const hits=stock.filter(p=>matches(w,p));
@@ -1732,17 +1738,16 @@
         return;
       }
       case 'phraseChat':
-        by('msg').value=id;
-        return activate('send');
       case 'send': {
-        const text = val('msg');
+        const text = a==='phraseChat'?id:val('msg');
         if (!text) return warn('还没有消息内容。请在输入框里写一句话，或选择常用问句。');
         const records = (db.messages[pid] ??= []);
         records.push({ mine: true, text, at:Date.now() });
-        save();
+        if (!save()) { records.pop(); return; }
+        if (a==='send') chatDrafts.delete(pid);
         render();
         window.scrollTo(0, document.body.scrollHeight);
-        const id = pid;
+        const threadId = pid;
         track('发出消息', p.name);
         later(() => {
           if(nc.blocked(db,p))return;
@@ -1754,11 +1759,11 @@
           records.push({mine:false,text:reply,at:Date.now()});
           save();
           if(page==='inbox')render();
-          if (page === 'chat' && pid === id) {
-            const draft = val('msg');
-            render();
-            by('msg').value = draft;
-            window.scrollTo(0, document.body.scrollHeight);
+          if (page === 'chat' && pid === threadId) {
+            const dialog=view.querySelector('.x-dialog');
+            dialog.querySelector('.x-typing')?.remove();
+            dialog.insertAdjacentHTML('beforeend','<div class="m-bubble">'+esc(reply)+'</div>');
+            if(document.activeElement!==by('msg'))window.scrollTo(0, document.body.scrollHeight);
           }
         }, 1000);
         return;
@@ -1960,6 +1965,11 @@
   });
   root.addEventListener('input', (e) => {
     if (by('error')) by('error').hidden = true;
+    if (page==='chat' && e.target.id==='mk-msg') {
+      const text=e.target.value;
+      if (text.trim()) chatDrafts.set(pid,{text,at:Date.now()});
+      else chatDrafts.delete(pid);
+    }
     if (page === 'publish' || page === 'edit') saveFields();
     if (page === 'wish') {
       Object.assign(wishForm, {name:val('keyword'),max:val('budget'),dist:Number(val('range')),
@@ -2041,7 +2051,7 @@
   });
   root.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
-    if (e.target.id === 'mk-msg') {
+    if (e.target.id === 'mk-msg' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       activate('send');
     }

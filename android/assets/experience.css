@@ -62,6 +62,7 @@ html,body{background:#f8f7f6}
 #market .x-search-tags{--br-accent:var(--iris)}
 #market .x-search-tags button{white-space:normal;max-width:100%;gap:3px}
 #market .x-search-tags svg{flex:none}
+#market .x-draft-label{color:var(--iris);font-weight:700}
 #market .m-th .m-sold{inset:auto 0 0;padding:2px 0;font-size:11px;text-align:center;white-space:nowrap}
 @media(max-width:355px){
  #market .x-see-results{padding-inline:9px;font-size:13px}
