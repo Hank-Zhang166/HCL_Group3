@@ -138,6 +138,8 @@ module.exports = async function checkNavigation(browser, target) {
     });
     await p.waitForTimeout(500);
     assert.equal(await p.evaluate(()=>scrollY),0,'obsolete query pulled the page away');
+    assert.equal(await p.locator('.x-adjust').innerText(),'调整筛选');
+    await click('topFilters');
     await click('resetFilter');
     await p.fill('#mk-query','台灯');
     await click('detail:lamp');

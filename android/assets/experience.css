@@ -25,11 +25,9 @@ html,body{background:#f8f7f6}
 #market .x-occupied{position:absolute;right:-1px;top:-1px;width:12px;height:12px;border:2px solid white;background:#d5405c;border-radius:50%}
 @media (prefers-reduced-motion:no-preference){#market .x-host{animation:owl-greeting 6s ease-in-out infinite}}
 @keyframes owl-greeting{0%,62%,85%,100%{transform:rotate(0)}70%{transform:rotate(-12deg)}76%{transform:rotate(6deg)}}
-#market #mk-results{scroll-margin-top:calc(var(--study-height,0px) + 70px)}
 #market .m-header{position:sticky;top:var(--study-height,0px);z-index:8;background:#f8f7f6f7;border-bottom:1px solid #4520520b}
-#market .m-header .m-chip{min-height:36px;gap:5px}
 #market .x-stock>div>span.m-price{font-size:17px;color:#a33723}
-@media(max-height:530px){#market .m-header{position:static}#market #mk-results{scroll-margin-top:calc(var(--study-height,0px) + 8px)}}
+@media(max-height:530px){#market .m-header{position:static}}
 #market .x-gem.violet{color:#733284;background:linear-gradient(145deg,#f2e6fa,#e4ccf2)}
 #market .x-gem.amber{color:#995c1a;background:linear-gradient(145deg,#fff4de,#f7dfb8)}
 #market .x-gem.coral{color:#af425d;background:linear-gradient(145deg,#ffebed,#ffdbdb)}
@@ -49,16 +47,43 @@ html,body{background:#f8f7f6}
 #market .m-fav[aria-pressed=true]{animation:star-pop .35s ease-out}
 @keyframes star-pop{30%{transform:scale(1.19)}70%{transform:scale(.94)}}
 #market .x-more{min-height:48px;width:100%;background:white;border:1px solid #ebe5ed;color:#6f3476;font-size:14px;border-radius:16px;font-weight:600}
-#market .x-refine{display:grid;gap:12px;padding:12px 14px;border-radius:17px;background:#fff;border:1px solid #e8e3ea}
-#market .x-sorts,#market .x-quick{display:flex;gap:7px;align-items:center;overflow-x:auto;scrollbar-width:none}
-#market .x-sorts button,#market .x-quick button{flex-shrink:0;white-space:nowrap}
-#market .x-sorts{flex-wrap:wrap;gap:6px}
-#market .x-sorts .m-chip{font-size:12px;padding:6px 8px}
+/* Keep the query and sort order accessible as the filter panel folds. */
+#market .x-search-head{display:grid;gap:5px;padding:9px 16px 0;background:#f8f7f6}
+#market .x-search-head .m-row{gap:4px;margin-left:-10px}
+#market .x-search-head .m-search{min-width:0;gap:7px;padding-left:11px}
+#market .x-search-head .x-go-search{flex:none}
+#market .x-sorts{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:46px}
+#market .x-sort,#market .x-adjust,#market .x-grade{gap:5px;min-height:40px;font-size:14px;color:#594e5f;font-weight:500;white-space:nowrap}
+#market .x-sort{position:relative;padding:0 5px}
+#market .x-sort.m-picked{color:var(--iris);font-weight:700;background:none}
+#market .x-sort.m-picked:after{content:'';position:absolute;bottom:1px;width:16px;height:3px;border-radius:3px;background:var(--iris)}
+#market .x-adjust{padding:0 11px;font-size:13px;font-weight:650;color:white;background:var(--iris);border-radius:12px}
+#market .x-adjust[aria-expanded=true]{color:var(--iris);background:#efe4f5}
+#market .x-search-head+main{gap:0;padding-top:0}
+#market .x-filters{display:grid;grid-template-rows:1fr}
+#market .x-filters[inert]{grid-template-rows:0fr;opacity:0}
+#market .x-filters>div{min-height:0;overflow:clip;overflow-clip-margin:4px}
+#market .x-filters .br-browser{padding-top:5px}
+#market .x-refine{margin-top:10px;background:white;border:1px solid #eee8ef;border-radius:16px;padding:12px 14px 3px;display:grid;gap:5px}
+#market .x-refine .m-field :is(input,select,.q-choose){min-height:42px;padding:8px 10px;border-radius:10px}
+#market .x-grade{font-size:13px;gap:7px}
+#market .x-grade span{border:1.5px solid #a497a9;border-radius:5px;display:flex}
+#market .x-grade[aria-pressed=false] svg{visibility:hidden}
+#market .x-grade[aria-pressed=true] span{color:white;background:var(--iris);border-color:var(--iris)}
+#market .x-grade[aria-pressed=true]{color:var(--iris);font-weight:650}
+#market .x-refine .m-flat{color:#685970;gap:4px;min-height:40px}
+#market #mk-results{padding-top:12px}
+#market .x-quick{display:flex;gap:7px;align-items:center;overflow-x:auto;scrollbar-width:none}
+#market .x-quick button{flex-shrink:0;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+  body:not(.qx-session) #market .x-filters{transition:grid-template-rows .19s ease,opacity .15s ease}
+}
 #market .x-suggestions{display:grid;gap:9px;margin:4px 0 12px}
-#market .x-suggestions .m-chip{max-width:100%;word-break:break-all}
+#market .x-suggestions .m-chip{max-width:100%;white-space:normal;word-break:break-all;background:#eee9ef;border:0;padding:7px 12px}
 #market .x-result-count{flex-wrap:wrap;gap:6px}
-#market .x-see-results{min-height:38px;padding:6px 12px;border-radius:14px;background:var(--iris);color:white;font-weight:600;font-size:14px;gap:3px}
-#market .x-see-results svg{transform:rotate(90deg)}
+#market .x-result-count .m-flat{min-height:42px;gap:5px}
+#market .x-see-results{min-height:44px;gap:7px;padding:0 18px;border-radius:13px;background:var(--iris);color:white;font-weight:600;font-size:14px}
+#market .x-result-count b{font-variant-numeric:tabular-nums}
 #market .x-search-tags{--br-accent:var(--iris)}
 #market .x-search-tags button{white-space:normal;max-width:100%;gap:3px}
 #market .x-search-tags svg{flex:none}
@@ -137,13 +162,12 @@ html,body{background:#f8f7f6}
  #market .x-tallies>span{min-width:39px}
  #market .x-tallies>span+span{padding-left:12px}
  #market .x-owner{font-size:16px}
- #market .x-refine{padding:10px;gap:8px}
- #market .x-sorts{gap:4px;justify-content:space-between}
- #market .x-sorts .m-chip{font-size:11px;padding-inline:5px}
- #market .x-sorts .m-flat{font-size:12px;padding-inline:2px}
-}
-@media(max-height:640px){
- #market[data-screen=search] .m-stack{gap:9px}
+ #market .x-refine{padding:10px 11px 2px}
+ #market .x-sort{font-size:13px;padding:0}
+ #market .x-adjust{padding:0 8px;gap:3px}
+ #market .x-search-head{padding-inline:13px}
+ #market .x-search-head .x-go-search{padding-inline:11px}
+ #market .x-search-head .m-search{font-size:13px;gap:4px}
 }
 @media(prefers-reduced-motion:reduce){#market *,#market *:before,#market *:after{animation:none!important;transition:none!important}}
 #market .x-shop-head{display:flex;align-items:center;justify-content:space-between;padding:18px 17px;min-height:104px;gap:10px;border-radius:21px;background:linear-gradient(90deg,#f2e6fd 25%,#f3ebfbd1 56%,#f8e3f830),url(campus-fair.png) right center/cover}
@@ -171,5 +195,4 @@ html,body{background:#f8f7f6}
 #market .x-watch{background:linear-gradient(110deg,#f2e7fa,#f8eef1);border:1px solid #eadbee;border-radius:19px;padding:16px}
 #market .x-watch>div{display:flex;align-items:center;gap:7px;color:#6c2879}
 #market .x-watch p{font-size:14px;color:#58455a;line-height:1.55;margin-top:7px}
-#market [data-mk="filterWish"].m-flat{display:inline-flex;align-items:center;gap:5px;padding:8px 11px;background:#efe4f5;color:#6d2677;border-radius:19px;font-size:13px}
 

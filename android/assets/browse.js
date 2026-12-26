@@ -163,7 +163,7 @@
       label={max:'最高价',dist:'距离范围',sort:'排序方式'}[mode];
       const preset=choices[mode].map(([v,t])=>{
         const selected=String(f[mode]??'')===String(v);
-        return button(mode+'/'+v,t,'br-option'+(selected?' br-selected':''),'aria-pressed="'+selected+'"');
+        return button(mode+'/'+v,t+(selected?icon('check',14):''),'br-option'+(selected?' br-selected':''),'aria-pressed="'+selected+'"');
       }).join('');
       body='<div class="br-branches">'+preset+'</div>';
       if(mode==='max'){
@@ -198,11 +198,11 @@
     const branches=hierarchy(current,available,counts,home);
     if(!home)return '<section class="br-browser">'+rootsUI+branches+'</section>';
     const mode=drawers.get(f)?.mode;
-    const toggle=(id,label,active=false)=>button('open/'+id,label+(id==='index'?'':icon('down',12)),
+    const toggle=(id,label,active=false)=>button('open/'+id,label+(id==='index'?'':icon('down',15)),
       'br-toggle'+(active||mode===id?' br-on':''),'aria-expanded="'+(mode===id)+'"');
     const toolbar='<div class="br-tools">'+toggle('index',icon('grid',14)+'分类')+toggle('sort',f.sort||'综合',f.sort&&f.sort!=='综合')+
       toggle('max','价格',!!f.max)+toggle('dist','距离',Number(f.dist)<3000)+
-      button('grade',(f.grade?icon('check',13):'')+'九成新以上','br-toggle'+(f.grade?' br-on':''),'aria-pressed="'+!!f.grade+'"')+'</div>';
+      button('grade','<span>'+icon('check',12)+'</span>九成新以上','br-toggle'+(f.grade?' br-on':''),'aria-pressed="'+!!f.grade+'"')+'</div>';
     const badges=[];
     if(f.max)badges.push(['max','≤ ¥'+number(f.max)]);
     if(Number(f.dist)<3000)badges.push(['dist',number(f.dist)+' 米内']);

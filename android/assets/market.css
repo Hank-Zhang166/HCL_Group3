@@ -442,20 +442,25 @@ body {
   width: 100%;
   height: 100%;
 }
-#market .m-tile .m-fav {
+#market .m-fav {
   position: absolute;
-  right: 8px;
-  top: 8px;
+  right: 2px;
+  top: 2px;
   z-index: 1;
-  border-radius: 50%;
-  background: #fffefeea;
-  box-shadow: 0 1px 7px #39253b1a;
-  color: #62586a;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  color: #57495f;
 }
-#market .m-tile .m-faved {
-  color: #ad2c59;
+#market .m-fav:before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background: #fffffff2;
+  box-shadow: 0 1px 5px #39253b1a;
+}
+#market .m-fav svg {
+  position: relative;
 }
 #market .m-details {
   padding: 10px 10px 11px;
@@ -1059,8 +1064,9 @@ body {
     0 0,
     calc(50% + min(16vw, 80px)) center;
 }
-#market .m-faved {
-  color: #ad2c59;
+#market .m-faved svg {
+  color: #ab6000;
+  fill: #ffba29;
 }
 #market .m-identity > span:first-child {
   width: 100%;
