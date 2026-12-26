@@ -257,7 +257,7 @@
     page = 'home',
     pid = 'lamp',
     filter = freshFilter(),
-    noticeTimer,
+    noticeTimer, expiryTimer, inboxSections,
     success = false,
     context = 0;
   let wishForm, appointment, review, editingWish;
@@ -324,7 +324,7 @@
     trust: '摊主信誉',
     chat: '联系摊主',
     meet: '预约面交',
-    pickup: '选择自取柜',
+    pickup: '预约自取',
     map: '交接地点',
     station: '校园自取柜',
     safety:'举报与黑名单',residence:'我的居住区',block:'拉黑摊主',report:'举报',matches:'匹配的新货',
@@ -377,12 +377,13 @@
       return false;
     }
   }
-  function showPage(next, id, kind, scroll, relatedScroll) {
+  function showPage(next, id, kind, scroll, relatedScroll, panels) {
     const update = () => {
       page = next;
       pid = id;
       clearToast();
       render();
+      if(panels)window.campusStation.restorePanels(view,panels);
       if (scroll != null) window.scrollTo(0, scroll);
       if (relatedScroll) view.querySelector('.x-related')?.scrollTo(relatedScroll, 0);
     };
@@ -406,12 +407,14 @@
     showPage(page, pid, current ? 'forward' : 'back');
   }
   function go(next, id = pid, replace = false) {
+    if (next === 'inbox') inboxSections = null;
     if (next === 'home' && page !== 'home') filter = freshFilter();
     if (tabs.includes(next)) {
       stack = [];
     } else if (!replace && (next !== page || id !== pid)) {
       const relatedScroll = page === 'detail' ? view.querySelector('.x-related')?.scrollLeft : 0;
-      stack.push({ page, pid, scroll: scrollY, relatedScroll, limit, filter:{...filter} });
+      const panels=['station','pickup','order'].includes(page)?window.campusStation.panels(view):undefined;
+      stack.push({ page, pid, scroll: scrollY, relatedScroll, panels, limit, filter:{...filter} });
     }
     if (next !== page) limit = 20;
     const changed = next !== page || (next === 'detail' && id !== pid);
@@ -422,6 +425,7 @@
     );
   }
   window.marketBack = function () {
+    if(by('reset-demo').open){by('reset-demo').close();return true}
     const stall = db.fairFilters?.focus;
     if(page==='graduation'&&fair.back(db)){showStall(stall);track('返回','毕业集市');return true;}
     const state = stack.pop();
@@ -432,11 +436,24 @@
     }
     if(state.filter)filter=state.filter;
     limit = state.limit || 20;
-    showPage(state.page, state.pid, 'back', state.scroll, state.relatedScroll);
+    showPage(state.page, state.pid, 'back', state.scroll, state.relatedScroll, state.panels);
     track('返回', titles[page]);
     return true;
   };
+  // Both the preview and the app call this after confirmation. A failed write
+  // must leave the current session intact, including any pending responses.
+  window.marketResetDemo = function () {
+    if (task || window.studyActive) return false;
+    try {
+      localStorage.setItem(storeKey, JSON.stringify(nc.seed(blank())));
+    } catch {
+      return false;
+    }
+    window.marketReset(0);
+    return true;
+  };
   window.marketReset = function (n = 0) {
+    by('reset-demo').close();
     ++context;
     chatDrafts.clear();
     task = Number(n);
@@ -609,20 +626,24 @@
     const [a,b]=({favorites:['#ff97a3','#d73b67'],clock:['#69ccb0','#147568'],store:['#ffb955','#d26927']})[mark];
     return `<svg viewBox="0 0 48 48" width="39" height="39" aria-hidden="true"><defs><linearGradient id="gem-${mark}" x2="0.3" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>${paths[mark]}</svg>`;
   }
-  function home() {
-    const [active, sold] = sales();
+  function shortcuts(unread) {
     const pending = activeTickets();
-    const pickup = pending.find(([,o])=>o.mode==='自提');
+    const pickups = pending.filter(([,o])=>o.mode==='自提' && o.stage==='ready');
+    const pickup = pickups.some(([id])=>unread.orders.has(id));
     const actions = [
       ['station','box','自取柜','violet'],
       ['favorites','favorites','收藏夹','coral'],
       ['recent','clock','浏览足迹','sage'],
       ['graduation','store','毕业集市','amber']
     ];
+    return `<div class="x-actions">${actions.map(([to,mark,title,tone])=>btn(to,`<span class="x-gem ${tone}">${quickIcon(mark)}${mark==="box"&&pickup?'<i class="x-occupied" role="img" aria-label="有新的取件码"></i>':""}</span>${title}`,'x-tool')).join('')}</div>
+    ${pending.length?link('inboxAt:orders','clock','有 '+pending.length+' 笔约定进行中',pickups.length?pickups.length+' 件待取 · 查看约定':'查看最新进度'):''}`;
+  }
+  function home(unread) {
+    const [active, sold] = sales();
     return `${btn('search', `${icon('search', 21)}搜商品、摊主或地点<span class="m-end">搜索</span>`, 'm-search')}
     ${btn('inventory',`<span class="x-owner">我的摊位 ${icon('next',15)}</span><span class="x-tallies"><span><b>${active}</b>在售</span><span><b>${sold}</b>已售</span></span><span class="x-spark"></span>`,'x-fair')}
-    <div class="x-actions">${actions.map(([to,mark,title,tone])=>btn(to,`<span class="x-gem ${tone}">${quickIcon(mark)}${mark==="box"&&pickup?'<i class="x-occupied"></i>':""}</span>${title}`,'x-tool')).join('')}</div>
-    ${pending.length?link('inboxAt:orders','clock','有 '+pending.length+' 笔约定进行中','查看最新进度'):''}
+    <div id="mk-shortcuts">${shortcuts(unread)}</div>
     ${catTabs()}${grid(results())}
     ${muted('校内认证只核验身份。商品与交易均为模拟。')}`;
   }
@@ -947,24 +968,36 @@
   function confirmTrade(id, o) {
     if (db.orders[id] !== o || o.stage !== 'pending') return;
     if(task===4&&id==='sport-7-2'&&o.mode==='面交'&&o.day==='今天'&&o.time==='19:00'){
-      setTicket(id,o,{stage:'change'});
+      setTicket(id,o,{stage:'change',read:false});
       if(!db.changeAsked){
         db.changeAsked=true;
         recoveryEvent('异常发生','面交改期','初约今天 19:00，摊主提出改为 19:30');
       }
       if(page==='order'&&pid===id||page==='inbox'){render();window.scrollTo(0,0)}
-      else toast('摊主想换个时间 · 查看约定','order:'+id);
+      else { refreshBadges(); toast('摊主想换个时间 · 查看约定','order:'+id); }
       return;
     }
-    setTicket(id,o,{stage:'ready',readyAt:Date.now()});
+    setTicket(id,o,{stage:'ready',readyAt:Date.now(),read:false});
     if(task===4&&id==='sport-7-2'&&db.changeAsked&&!db.changeRecovered&&o.mode==='面交'&&o.day==='今天'&&o.time==='19:30'){
       db.changeRecovered=true;
       recoveryEvent('恢复完成','面交改期','双方确认今天 19:30 面交');
     }
     save();
     track('模拟回复', get(id).name + ' · ' + stageName(o));
-    if ((page === 'order' && (pid===id||o.ids?.includes(pid))) || page === 'inbox') render();
-    else toast(o.mode === '面交' ? '预约已确认，查看交接进度' : '已寄存，请查看取货码', 'order:' + id);
+    const viewing = (page==='order' && (pid===id||o.ids?.includes(pid))) || (page==='station' && o.mode==='自提');
+    if (viewing && page==='order') {
+      const panels=window.campusStation.panels(view);
+      render();
+      window.campusStation.restorePanels(view,panels);
+    } else if(page==='inbox')render();
+    else {
+      if (viewing) {
+        view.querySelector('.st-pickups').outerHTML=window.campusStation.pickups();
+        observePickups();
+      }
+      refreshBadges();
+    }
+    if (!viewing && page!=='inbox') toast(o.mode==='面交'?'摊主已确认，查看约定':'商品已存好，查看取件码','order:'+id);
     verifyTask1();
   }
   function sendOrder() {
@@ -1112,8 +1145,9 @@
       db.arrival = true;
       save();
       track('模拟上新', '羽毛球拍 · 单拍 ¥32');
-      scan();
-      if (['wishes','inbox','home','matches'].includes(page)) render();
+      const notified=scan();
+      if(page==='home' && !view.querySelector('input:focus')) render();
+      if(!notified && ['wishes','inbox','matches'].includes(page))render();
     }, 4100);
   }
   function scan() {
@@ -1131,8 +1165,10 @@
     if(!fresh.length)return;
     save();
     if(['wishes','inbox','matches'].includes(page))render();
+    else refreshBadges();
     const w=fresh[0];
     toast('「'+w.name+'」有新货 · 查看商品','matches:'+w.id);
+    return true;
   }
   function checkMatch() {
     if (
@@ -1151,7 +1187,110 @@
     )
       achieve(3, '已开启 35 元以内的羽毛球拍提醒，并找到 32 元的单拍');
   }
-  function inbox() {
+  // A dot represents an update the user can still open, not an unfinished trade.
+  function unreadState() {
+    const threads=new Set(),orders=new Set(),alerts=new Set();
+    let until=Infinity;
+    for (const [id,rows] of Object.entries(db.messages)) {
+      if (rows.some(m=>m.read===false) && !nc.blocked(db,get(id))) threads.add(id);
+    }
+    for (const [id,o] of activeTickets()) {
+      // Saved pickups from before read tracking have no flag.
+      const pickup=o.stage==='ready' && o.mode==='自提';
+      if (pickup) until=Math.min(until,window.campusStation.expiry(o));
+      if (o.read===false || (pickup && o.read==null)) orders.add(id);
+    }
+    let stock;
+    for (const n of db.notices) {
+      if (n.read || !db.profile.alerts) continue;
+      const w=db.wishes.find(w=>w.id===n.wid);
+      if (!w?.notify || w.paused || w.until<=Date.now()) continue;
+      stock??=all();
+      if (stock.some(p=>matches(w,p))) {
+        alerts.add(n.wid);
+        until=Math.min(until,w.until);
+      }
+    }
+    return {threads,orders,alerts,until,total:threads.size+orders.size+alerts.size};
+  }
+
+  function markRead(everything=false) {
+    if (!everything && document.hidden)return;
+    let changed=false;
+    const read=item=>{
+      if (item.read!==true) {item.read=true;changed=true;}
+    };
+    if (everything || page==='chat') {
+      for (const [id,rows] of Object.entries(db.messages)) {
+        if (everything || id===pid) for (const m of rows) if(m.read===false)read(m);
+      }
+    }
+    if (everything || page==='order') {
+      for (const [id,o] of activeTickets()) {
+        if (o.stage==='pending')continue;
+        if (everything || id===pid) read(o);
+      }
+    }
+    if (everything || page==='matches') {
+      for(const n of db.notices) if(everything || n.wid===pid)read(n);
+    }
+    if (changed) save();
+    return changed;
+  }
+
+  // Only a code that can actually be seen counts as read. The top and bottom
+  // navigation bars cover part of the viewport, especially on smaller phones.
+  const visibleCodes=new IntersectionObserver(entries=>{
+    if(page!=='station'||document.hidden)return;
+    let changed=false;
+    for(const entry of entries){
+      if(entry.intersectionRatio<.6||!view.contains(entry.target))continue;
+      visibleCodes.unobserve(entry.target);
+      const id=entry.target.closest('.st-mine').dataset.mk.slice('order:'.length);
+      const order=db.orders[id];
+      if(order?.stage==='ready'&&!order.read&&!window.campusStation.expired(order)){
+        order.read=true;
+        changed=true;
+      }
+    }
+    if(changed){save();refreshBadges()}
+  },{rootMargin:'-62px 0px -69px',threshold:.6});
+  function observePickups(){
+    visibleCodes.disconnect();
+    if(page==='station'&&!document.hidden)
+      for(const ticket of view.querySelectorAll('.st-mine .st-ticket'))visibleCodes.observe(ticket);
+  }
+
+  // Refresh expiring reminders even if the page stayed open or was put to sleep.
+  let nextExpiry=Infinity;
+  function watchExpiry(until){
+    clearTimeout(expiryTimer);
+    nextExpiry=until;
+    if(Number.isFinite(until))expiryTimer=setTimeout(checkExpiry,Math.min(2147483647,Math.max(1,until-Date.now())));
+  }
+  function checkExpiry(){
+    if(Date.now()<nextExpiry)return watchExpiry(nextExpiry);
+    window.campusStation.refreshTicket();
+    observePickups();
+    if(['inbox','profile','wishes'].includes(page))render();
+    else refreshBadges();
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)return;
+    checkExpiry();
+    observePickups();
+    if(markRead())refreshBadges();
+  });
+
+  // An incoming reply must not replace a form or interrupt typing.
+  function refreshBadges() {
+    const unread=unreadState();
+    watchExpiry(unread.until);
+    if(page==='home')by('shortcuts').innerHTML=shortcuts(unread);
+    if(dock.querySelector('.m-nav'))dock.innerHTML=navigation(unread);
+  }
+
+  function inbox(unread) {
     const lastUpdate = id => Math.max(chatDrafts.get(id)?.at||0,db.messages[id]?.at(-1)?.at||0);
     const messages = [...new Set([...Object.keys(db.messages),...chatDrafts.keys()])].reverse()
       .filter(id=>db.messages[id]?.length||chatDrafts.has(id))
@@ -1161,29 +1300,38 @@
     const stock=all();
     const notices=[...new Set(db.notices.map(a=>a.wid))].map(id=>db.wishes.find(w=>w.id===id)).filter(w=>w&&stock.some(p=>matches(w,p)));
     const jump=[['threads','会话',messages.length],['orders','进行中',orders.length],['alerts','新货提醒',notices.length]];
-    const nav='<div class="mi-links" aria-label="快速定位">'+jump.map(([id,name,n])=>btn('inboxAt:'+id,esc(name)+' <b>'+n+'</b>','mi-jump')).join('')+'</div>';
+    const nav='<div class="mi-links" aria-label="快速定位">'+jump.map(([id,name,n])=>{
+      const count=unread[id].size;
+      return btn('inboxAt:'+id,esc(name)+' <b>'+n+'</b>','mi-jump'+(count?' mi-new':''),
+        count?'aria-label="'+name+'，'+count+' 条未读"':'');
+    }).join('')+'</div>';
+    const marker='<em class="mi-unread">未读</em>';
     const threads='<h2 id="mk-threads">最近会话</h2>'+(messages.length ? list(messages.map(id=>{
       const q=get(id),last=db.messages[id]?.at(-1),draft=chatDrafts.get(id);
       const summary=nc.blocked(db,q)?'已拉黑 · '+esc(last?.text):draft?'<strong class="x-draft-label">草稿</strong> '+esc(draft.text):(last?.mine?'我说 · ':'')+esc(last?.text);
       return btn('chat:'+id,photo(q,'m-th')+'<span><b>'+esc(q.seller)+'同学 · '+esc(q.name)+'</b><small>'+
-        summary+'</small></span>'+icon('next',16),'mi-thread');
+        summary+'</small></span>'+(unread.threads.has(id)?marker:'')+icon('next',16),'mi-thread');
     }).join('')):status('联系摊主后，可在这里接着聊。'));
     const alerts='<h2 id="mk-alerts">新货提醒</h2>'+(notices.length?notices.map(w=>{
       const hits=stock.filter(p=>matches(w,p));
       if(!hits.length)return '';
-      const fresh=db.notices.some(n=>n.wid===w.id&&!n.read);
-      return btn('matches:'+w.id,photo(hits[0],'m-th')+'<span class="m-grow"><b>'+esc(w.name)+'</b><small>'+hits.length+' 件匹配 · 最高 ¥'+w.max+'</small></span>'+(fresh?'<em>新货</em>':'')+icon('next',16),'nc-alert');
+      const fresh=unread.alerts.has(w.id);
+      return btn('matches:'+w.id,photo(hits[0],'m-th')+'<span class="m-grow"><b>'+esc(w.name)+'</b><small>'+hits.length+' 件匹配 · 最高 ¥'+w.max+'</small></span>'+(fresh?marker:'')+icon('next',16),'nc-alert');
     }).join(''):status('设置提醒后，新到的匹配商品会出现在这里。'))+
       list(link('wishes','ask','管理新货提醒',db.wishes.length+' 个搜索条件'));
     const orderList=rows=>list(rows.reverse().map(([id,o])=>link(
       'order:'+id,'clock',
-      o.ids?.length>1?esc(get(id).seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(get(id).name),
+      (unread.orders.has(id)?marker:'')+(o.ids?.length>1?esc(get(id).seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(get(id).name)),
       [stageName(o),[o.point,o.day,o.time].filter(Boolean).map(esc).join(' ')].join(' · '),
     )).join(''));
     const appointments='<h2 id="mk-orders">进行中的约定 · '+orders.length+'</h2>'+
       (orders.length?orderList(orders):status('目前没有进行中的约定。'))+
       (history.length?'<h2>历史约定</h2>'+orderList(history):'');
-    return nav+(db.arrival&&db.notices.some(n=>n.id==='single'&&!n.read)?alerts+threads+appointments:threads+appointments+alerts);
+    // Prioritize unread sections on entry, then keep the same order on back and read-all.
+    const parts={threads,orders:appointments,alerts};
+    inboxSections??=task===11 || !unread.total ? ['threads','orders','alerts'] :
+      ['threads','alerts','orders'].sort((a,b)=>Number(unread[b].size>0)-Number(unread[a].size>0));
+    return nav+inboxSections.map(key=>parts[key]).join('');
   }
 
   function profile() {
@@ -1210,7 +1358,8 @@
  ${list(link('account', 'user', '账号资料') + link('settings', 'tune', '通知与隐私'))}
  ${list(link('safety','shield','举报与黑名单','查看处理记录、解除拉黑')+link('recent','clock','浏览足迹','找回最近看过的商品')+link('station','box','校园自取柜','开放时段、柜位和路线'))}
  ${!task&&window.Experiment?list(link('records','test','汇总测试记录','查看总表、合并其他设备的记录')):''}
- ${studyLink()}${muted('清闲易刻 4.4 · 交易原型，数据保存在本机。')}`;
+ ${task||window.studyActive?'':`<div class="m-demo-actions">${studyLink()}${btn('resetDemo',icon('reset',16)+'重置演示','m-study m-demo-reset','aria-haspopup="dialog" aria-controls="mk-reset-demo"')}</div>`}
+ ${muted('清闲易刻 4.4 · 交易原型，数据保存在本机。')}`;
   }
   function inventory() {
     const [active,sold]=sales(), archived=db.listings.filter(p=>p.hidden);
@@ -1391,7 +1540,7 @@
  ${status('请核对描述与价格。此处为模拟发布，商品仅在本机可见。')}
  ${two(btn('back', '返回修改'), main('confirmPublish', d.id?'保存修改':'确认发布'))}`;
   }
-  function screen() {
+  function screen(unread) {
     const p = get(),
       o = order();
     switch (page) {
@@ -1399,7 +1548,7 @@
       case 'safety':case 'report':case 'block':return nc.safety(db,p,page);
       case 'matches':return matchPage();
       case 'home':
-        return home();
+        return home(unread);
       case 'search':
         return search();
       case 'detail':
@@ -1438,7 +1587,7 @@
         section('<h2>更新汇总表</h2><p>重新生成会用已保留的记录覆盖自动汇总表。手工标注前请另存副本。如多人共用设备，请由主试保管文件。</p>'+btn('rebuild','重新导出全部记录'));
       }
       case 'inbox':
-        return inbox();
+        return inbox(unread);
       case 'profile':
         return profile();
       case 'account':
@@ -1472,10 +1621,10 @@
       case 'versions':
         return `${muted('重新生成前会保存当前版本。恢复后也可以再切回。')}${currentDraft().history.map((d, i) => section(`<h3>${esc(d.name)} · ${d.price ? '¥' + esc(d.price) : '未定价'}</h3><p>${esc(d.desc) || '尚未填写'}</p>${btn('restore:' + i, '恢复这一版')}`)).join('')}`;
       default:
-        return home();
+        return home(unread);
     }
   }
-  function navigation() {
+  function navigation(unread) {
     const p = get();
     if(page==='detail'&&p.own)return '<div class="m-dock">'+btn('inventory','管理商品')+(p.hidden?main('relist:'+p.id,'重新上架'):main('change:'+p.id,'编辑商品'))+'</div>';
     if(['detail','trust','chat'].includes(page)&&nc.blocked(db,p))return '<div class="m-dock">'+btn('report','举报')+main('unblock:'+p.id,'解除拉黑')+'</div>';
@@ -1489,7 +1638,7 @@
       return `<div class="m-dock">${btn('back', '返回上一页')}${order() && order().stage !== 'canceled' ? main('order', '查看交接进度') : main('meet', '约面交')}</div>`;
     if (page === 'meet' && !by('time')) return '';
     if (page === 'meet' || page === 'pickup')
-      return `<div class="m-dock">${main('book', page === 'meet' ? (appointment?.ids?.length>1?'一起约面交 · '+appointment.ids.length+' 件':'发送面交预约') : '预约自取柜')}</div>`;
+      return `<div class="m-dock">${main('book', page === 'meet' ? (appointment?.ids?.length>1?'一起约面交 · '+appointment.ids.length+' 件':'发送面交预约') : '确认预约')}</div>`;
     if (page === 'wish') return `<div class="m-dock">${main('saveWish',wishAction())}</div>`;
     const active =
       {
@@ -1505,10 +1654,13 @@
         chat: 'inbox',
         review: 'inbox',
       }[page] || page;
-    return `<nav class="m-nav" aria-label="主导航">${tabs.map((t, i) => btn(t, `<span>${icon(['store', 'ask', 'plus', 'inbox', 'user'][i], 23)}</span>${['集市', '帮我找', '发布', '消息', '我的'][i]}${t === 'inbox' && db.notices.some((a) => !a.read) ? '<i class="m-dot"></i>' : ''}`, `${t === active ? 'm-now' : ''} ${i === 2 ? 'm-pub' : ''}`)).join('')}</nav>`;
+    return `<nav class="m-nav" aria-label="主导航">${tabs.map((t, i) => btn(t, `<span>${icon(['store', 'ask', 'plus', 'inbox', 'user'][i], 23)}</span>${['集市', '帮我找', '发布', '消息', '我的'][i]}${t === 'inbox' && unread.total ? '<i class="m-dot" role="img" aria-label="'+unread.total+' 条未读"></i>' : ''}`, `${t === active ? 'm-now' : ''} ${i === 2 ? 'm-pub' : ''}`)).join('')}</nav>`;
   }
   function render() {
     window.marketMotion.finish();
+    markRead();
+    const unread=unreadState();
+    watchExpiry(unread.until);
     const title = page==='wish'&&editingWish?'修改新货提醒':titles[page];
     view.dataset.screen=page;
     document.title = `${title} · 清闲易刻`;
@@ -1516,11 +1668,12 @@
       page === 'home'
         ? `<header class="m-top"><span class="m-brand">${icon('store', 23)}</span><span class="m-word">清闲易刻</span>${btn('residence',icon('pin',13)+'<span>'+esc(nc.short[nc.places.indexOf(db.profile.residence)]||'居住区')+'</span>','nc-loc','aria-label="更改我的居住区"')}<span class="m-push"></span>${studyLink()}</header>`
         : page === 'search' ? searchHeader()
-        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='graduation'?'':btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"')}</header>`;
+        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page==='inbox'&&unread.total?flat('readAll','全部已读'):''}${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='graduation'?'':btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"')}</header>`;
     root.dataset.screen=page;
     view.innerHTML =
-      head + `<main class="m-stack"><div id="mk-error" role="alert" hidden></div>${screen()}</main>`;
-    dock.innerHTML = navigation();
+      head + `<main class="m-stack"><div id="mk-error" role="alert" hidden></div>${screen(unread)}</main>`;
+    dock.innerHTML = navigation(unread);
+    observePickups();
     syncFilterAction();
   }
   function warn(text) {
@@ -1544,9 +1697,29 @@
     if(task===5&&db.publishFailed&&!db.publishRecovered&&page==='preview'&&['back','confirmPublish'].includes(a))beginRecovery('发布中断',a==='back'?'返回草稿':'点击重新发布');
     if(['meet','pickup','book','send','phraseChat'].includes(a)&&prohibit())return toast('已拉黑该摊主，解除后才能联系。');
     switch (a) {
+      case 'resetDemo':
+        if (page==='profile' && !task && !window.studyActive) by('reset-demo').showModal();
+        return;
+      case 'cancelReset':
+        return by('reset-demo').close();
+      case 'confirmReset':
+        if (!by('reset-demo').open || page!=='profile')return;
+        by('reset-demo').close();
+        if (task || window.studyActive)return;
+        return toast(window.marketResetDemo()?'演示已重置':'重置失败，请检查本机存储空间。');
+      case 'readAll':
+        markRead(true);
+        render();
+        return toast('已全部标为已读');
       case 'inboxAt':{
-        if(page!=='inbox')go('inbox');
-        by(id)?.scrollIntoView({block:'start',behavior:'instant'});
+        const inside=page==='inbox';
+        if(!inside)go('inbox');
+        const group={orders:'order',threads:'chat',alerts:'matches'}[id];
+        const heading=by(id);
+        const first=view.querySelector('[data-mk^="'+group+':"] .mi-unread')?.closest('button');
+        // Keep the section heading in view unless the first unread row is far below it.
+        const far=first && first.getBoundingClientRect().bottom-heading.getBoundingClientRect().top>innerHeight-218;
+        (far?first:heading)?.scrollIntoView({block:far?'center':'start',behavior:inside?window.marketMotion.scrollBehavior():'instant'});
         track('消息分区',id);return;
       }
       case 'reside':
@@ -1592,8 +1765,7 @@
       case 'matches':{
         const w=db.wishes.find(w=>w.id===id);
         if(!w)return go('wishes');
-        db.notices.forEach(a=>{if(a.wid===id)a.read=true});
-        save(); go('matches',id);
+        go('matches',id);
         track('查看匹配',w.name+'｜'+all().filter(p=>matches(w,p)).length);
         return;
       }
@@ -1790,10 +1962,12 @@
             : /价|便宜|优惠/.test(text)?'暂时按标价出哦。'
             : /寄存|柜|自提/.test(text)?'可以放在自取柜。预约时选好柜子，记得看开放时间。'
             : '收到啦，方便的话可以在预约里选时间和地点。';
-          records.push({mine:false,text:reply,at:Date.now()});
+          const viewing=page==='chat' && pid===threadId;
+          records.push({mine:false,text:reply,at:Date.now(),read:viewing&&!document.hidden});
           save();
           if(page==='inbox')render();
-          if (page === 'chat' && pid === threadId) {
+          else if(!viewing)refreshBadges();
+          if (viewing) {
             const dialog=view.querySelector('.x-dialog');
             dialog.querySelector('.x-typing')?.remove();
             dialog.insertAdjacentHTML('beforeend','<div class="m-bubble">'+esc(reply)+'</div>');
@@ -1870,6 +2044,7 @@
       case 'pauseWish': {
         const w = db.wishes.find((w) => w.id === id);
         w.paused = !w.paused;
+        if (w.paused) for (const n of db.notices) if(n.wid===id)n.read=true;
         save();
         render();
         scan();
@@ -1980,6 +2155,7 @@
           display: by('display').checked,
           visible: by('visible').checked,
         });
+        if (!db.profile.alerts) for(const n of db.notices)n.read=true;
         save();
         go('profile');
         toast('设置已保存');

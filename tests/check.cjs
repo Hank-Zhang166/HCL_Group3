@@ -197,5 +197,6 @@ async function checkDeadlines(b){
  const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);
  await require('./navigation.cjs')(b,target);
  await require('./market-flows.cjs')(b,target);
+ await require('./pickup-notices.cjs')(b,target);
  console.log('ALL PASSED');
 }finally{await b.close()}})().catch(e=>{console.error(e.toString());process.exitCode=1});

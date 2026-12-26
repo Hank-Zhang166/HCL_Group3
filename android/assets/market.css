@@ -296,6 +296,47 @@ body {
   display: grid;
   place-items: center;
 }
+#market .m-demo-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+#market .m-demo-actions .m-study {
+  min-height: 44px;
+  border-radius: 15px;
+  font-size: 14px;
+}
+#market .m-demo-actions .m-demo-reset {
+  color: #634f66;
+  background: white;
+  border-color: var(--edge);
+}
+#market #mk-reset-demo {
+  width: min(352px, calc(100% - 32px));
+  padding: 21px;
+  color: var(--ink);
+  border: 0;
+  border-radius: 22px;
+  box-shadow: 0 14px 44px #26163126;
+}
+#mk-reset-demo::backdrop {
+  background: #25152f66;
+}
+#market #mk-reset-demo p {
+  margin-top: 10px;
+}
+#market #mk-reset-demo .m-demo-actions {
+  margin-top: 20px;
+}
+#market #mk-reset-demo [data-mk="confirmReset"] {
+  color: white;
+  border-color: transparent;
+  background: var(--rust);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #mk-reset-demo[open] { animation: demo-open .16s ease-out; }
+  @keyframes demo-open { from { opacity: 0; transform: translateY(6px); } }
+}
 #market .m-study {
   background: #f0e5f2;
   color: #6a2577;

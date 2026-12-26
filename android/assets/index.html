@@ -23,6 +23,17 @@
       <div id="mk-view"></div>
       <div id="mk-bottom"></div>
       <div id="mk-tip" role="status" aria-live="polite"></div>
+      <dialog id="mk-reset-demo" aria-labelledby="mk-reset-title" aria-describedby="mk-reset-description">
+        <h2 id="mk-reset-title">重置演示？</h2>
+        <div id="mk-reset-description">
+          <p>商品、订单、聊天、收藏和设置都会恢复到初始状态，草稿也会清空。</p>
+          <p>已保存的用户测试记录会保留。</p>
+        </div>
+        <div class="m-demo-actions">
+          <button type="button" class="m-btn" data-mk="cancelReset" autofocus>取消</button>
+          <button type="button" class="m-btn" data-mk="confirmReset">确认重置</button>
+        </div>
+      </dialog>
     </div>
     <script src="catalog.js"></script>
     <script src="station.js"></script>
