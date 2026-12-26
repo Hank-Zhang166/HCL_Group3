@@ -222,11 +222,21 @@
     wishes: [],
     notices: [],
     draft: blankDraft(),
+    edits: {},
     arrival: false,
     seenTrust: false,
   });
   const freshFilter = () => ({ q: '', cat: '全部', path:[], max: '', dist: 3000, sort: '综合', grade:false });
   const storeKey = 'qxyk-p4-market-v1';
+  function separateDrafts(data) {
+    data.edits ??= {};
+    // Older saves kept a copy of the listing being edited in the new-item slot.
+    if (data.draft?.id) {
+      data.edits[data.draft.id] ??= data.draft;
+      data.draft = blankDraft();
+    }
+    return data;
+  }
   function loadDb() {
     try {
       const loaded=JSON.parse(localStorage.getItem(storeKey))||blank();
@@ -235,7 +245,7 @@
         loaded.listings.push(...starterStock());
         loaded.stocked=true;
       }
-      return nc.seed(loaded);
+      return separateDrafts(nc.seed(loaded));
     } catch {
       return nc.seed(blank());
     }
@@ -250,6 +260,10 @@
     success = false,
     context = 0;
   let wishForm, appointment, review, editingWish;
+  function currentDraft() {
+    const editing = page==='edit' || (['preview','versions','why'].includes(page) && stack.at(-1)?.page==='edit');
+    return editing ? db.edits[pid] : db.draft;
+  }
   let foundBook = false, foundSingle = false, limit = 20;
   let undoAction = null;
   const asOwn = p=>({...p, seller:db.profile.display?db.profile.name:'匿名', place:db.profile.visible?db.profile.residence:'校内'});
@@ -352,11 +366,13 @@
     tip.innerHTML = '';
   }
   function save() {
-    if (task) return;
+    if (task) return true;
     try {
       localStorage.setItem(storeKey, JSON.stringify(db));
+      return true;
     } catch {
       toast('本机存储空间不足，请精简已上传的图片。');
+      return false;
     }
   }
   function showPage(next, id, kind, scroll, relatedScroll) {
@@ -445,6 +461,7 @@
   window.marketRestore = (source) => {
     if (!task || source?.task !== task) return;
     const saved = structuredClone(source);
+    separateDrafts(saved.db);
     ++context;
     clearToast();
     success = false;
@@ -1179,7 +1196,7 @@
     return '';
   }
   function saveFields() {
-    const d = db.draft;
+    const d = currentDraft();
     if (!by('name')) return;
     Object.assign(d, {
       name: by('name').value,
@@ -1190,10 +1207,10 @@
       ...fair.readEditor(),
       desc: by('description').value,
     });
-    save();
+    return save();
   }
   function editor() {
-    const d = db.draft,
+    const d = currentDraft(),
       has = d.img != null || d.photo || d.media;
     const photoField = has
       ? `<div class="m-row">${photo(d, 'm-th')}<span class="m-grow"><b>${d.photo ? '相册图片' : d.media?'商品图片':'教材示例图'}</b><br>${muted('1 张图片')}</span>${flat('clearPhoto', '移除')}</div>`
@@ -1213,11 +1230,11 @@
  ${field('price', '普通售价 / 元', d.fairBase??d.price, '由你决定', 'number')}
  ${d.history.length ? flat('versions', '查看并恢复旧稿 · ' + d.history.length) : ''}`)}
  ${section(toggle('event', '上架到毕业集市', d.event, '开启后可设置活动价和撤摊日期')+fair.editor(d))}
- ${two(btn('saveDraft', '保存草稿'), main('preview', '预览商品'))}`;
+ ${two(btn('saveDraft', '保存草稿'), main('preview', d.id?'预览修改':'预览商品'))}`;
   }
   function generate() {
     saveFields();
-    const d = db.draft,
+    const d = currentDraft(),
       reason = validDraft(d);
     if (reason) return warn(reason);
     if (d.desc || d.price || d.usedAI)
@@ -1241,10 +1258,10 @@
     toast('已生成草稿，内容可修改');
   }
   function publish() {
-    const d = db.draft,
+    const d = currentDraft(),
       why = validDraft(d, true);
     if (why) {
-      go('publish');
+      window.marketBack();
       return warn(why);
     }
     if(task===5&&!db.publishFailed&&(d.media==='text-48'||d.name.includes('数据结构'))){
@@ -1268,20 +1285,28 @@
       dist: 0,
       place: db.profile.residence,
     };
+    const previousListings=db.listings;
     db.listings = [p, ...db.listings.filter((x) => x.id !== p.id)];
-    db.draft = blankDraft();
+    if (d.id) delete db.edits[d.id];
+    else db.draft = blankDraft();
     if(task===5&&db.publishRecovered&&db.heldDraft){
       const changed=Object.keys(db.heldDraft).filter(k=>db.heldDraft[k]!==d[k]);
       recoveryEvent('恢复完成','发布中断',changed.length?'已上架，重试前调整 '+changed.length+' 个字段':'草稿内容完整，重试上架成功');
       delete db.heldDraft;
     }
-    save();
+    if (!save()) {
+      db.listings=previousListings;
+      if (d.id) db.edits[d.id]=d;
+      else db.draft=d;
+      return warn('未能保存商品。内容仍在当前页面，请返回修改图片或清理存储空间后重试。');
+    }
     track(
       '确认发布',
       `${p.name} · ¥${p.price} · ${p.usedAI ? '使用 AI' : '手动填写'} · ${p.img === 5||p.media ? '示例图' : '自行选图'}`,
     );
     stack = [];
     go('published', p.id, true);
+    if (d.id) toast('已保存修改，原商品已更新');
     const title = norm(p.name);
     if (
       p.img === 5 &&
@@ -1297,14 +1322,14 @@
       achieve(2, '高数第七版下册 · 示例图 · AI 草稿 · 补充有笔记 · 自定 ¥26 · 已上架');
   }
   function preview() {
-    const d = db.draft;
+    const d = currentDraft();
     if(task===5&&db.publishFailed&&!db.publishRecovered)return '<section class="fix44"><div>'+icon('clock',21)+' 刚才的发布没有成功</div><p>网络短暂中断，现在已恢复。商品还没上架，图片和填写的内容都保留在草稿中。</p>'+two(btn('back','回到草稿'),main('confirmPublish','重新发布'))+'</section>'+
       section('<div class="m-row">'+photo(d,'m-th')+'<span class="m-grow"><b>'+esc(d.name)+'</b><br>'+price(d.price)+' · '+esc(d.grade)+'</span></div><p>'+esc(d.desc)+'</p>');
 
     return `${photo(d, 'm-heroimg')}${section(`<h2>${esc(d.name)}</h2><div class="m-row">${price(d.price)}${tag(esc(d.cat))}${tag(esc(d.grade))}</div><p>${esc(d.desc)}</p>${muted(d.event ? '发布后加入毕业集市' : '发布到校园集市')}`)}
  ${d.event?fair.badge({...d,own:true}):''}
  ${status('请核对描述与价格。此处为模拟发布，商品仅在本机可见。')}
- ${two(btn('back', '返回修改'), main('confirmPublish', '确认发布'))}`;
+ ${two(btn('back', '返回修改'), main('confirmPublish', d.id?'保存修改':'确认发布'))}`;
   }
   function screen() {
     const p = get(),
@@ -1385,7 +1410,7 @@
           `<h2>参考区间 ¥22–28</h2><p>同校近 30 天内有 3 笔同教材、相近成色的模拟成交，价格分别为 ¥22、¥25、¥28。</p>${status('样本较少，估价不稳定。请结合版本、笔记和磨损情况自主定价。')}${btn('back', '返回编辑')}`,
         );
       case 'versions':
-        return `${muted('重新生成前会保存当前版本。恢复后也可以再切回。')}${db.draft.history.map((d, i) => section(`<h3>${esc(d.name)} · ${d.price ? '¥' + esc(d.price) : '未定价'}</h3><p>${esc(d.desc) || '尚未填写'}</p>${btn('restore:' + i, '恢复这一版')}`)).join('')}`;
+        return `${muted('重新生成前会保存当前版本。恢复后也可以再切回。')}${currentDraft().history.map((d, i) => section(`<h3>${esc(d.name)} · ${d.price ? '¥' + esc(d.price) : '未定价'}</h3><p>${esc(d.desc) || '尚未填写'}</p>${btn('restore:' + i, '恢复这一版')}`)).join('')}`;
       default:
         return home();
     }
@@ -1451,7 +1476,7 @@
   function activate(action) {
     const [a, id] = action.split(/:(.*)/),
       p = get(),
-      d = db.draft;
+      d = currentDraft();
     const prohibit=()=>nc.blocked(db,p);
     if(task===5&&db.publishFailed&&!db.publishRecovered&&page==='preview'&&['back','confirmPublish'].includes(a))beginRecovery('发布中断',a==='back'?'返回草稿':'点击重新发布');
     if(['meet','pickup','book','send','phraseChat'].includes(a)&&prohibit())return toast('已拉黑该摊主，解除后才能联系。');
@@ -1837,7 +1862,7 @@
       case 'generate':
         return generate();
       case 'saveDraft':
-        saveFields();
+        if (!saveFields()) return;
         track('保存草稿', d.name);
         return toast('草稿已保存');
       case 'preview': {
@@ -1861,7 +1886,7 @@
       case 'confirmPublish':
         return publish();
       case 'change':
-        db.draft = JSON.parse(JSON.stringify(get(id)));
+        db.edits[id] ??= structuredClone(get(id));
         return go('edit', id);
       case 'relist': {
         const entry=db.listings.find(p=>p.id===id);
@@ -1872,9 +1897,9 @@
         return;
       }
       case 'withdraw':
-        rememberUndo(['draft','listings']);
+        rememberUndo(['edits','listings']);
         db.listings = db.listings.map(x => x.id===id ? {...x,hidden:true} : x);
-        if (d.id === id) db.draft = blankDraft();
+        delete db.edits[id];
         save();
         render();
         toast('商品已下架 · 撤销','undo');
@@ -1977,7 +2002,7 @@
     if (target.id !== 'mk-upload' || task || window.studyActive) return;
     const file = target.files?.[0];
     if (!file) return;
-    const draft = db.draft;
+    const draft = currentDraft();
     try {
       const image = await createImageBitmap(file),
         canvas = document.createElement('canvas');
@@ -1986,11 +2011,11 @@
       canvas.height = Math.round(image.height * scale);
       canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
       image.close();
-      if (draft !== db.draft || task) return;
+      if (draft !== (draft.id ? db.edits[draft.id] : db.draft) || task) return;
       draft.img = null;
       draft.photo = canvas.toDataURL('image/jpeg', 0.82);
       save();
-      if (page === 'publish' || page === 'edit') render();
+      if (['publish','edit'].includes(page) && draft === currentDraft()) render();
     } catch {
       warn('图片无法读取，请换一张图片或使用示例图。');
     }
