@@ -954,12 +954,32 @@ body {
 #market .m-subnav::-webkit-scrollbar {
   display: none;
 }
-#market .m-warn {
-  color: #a3342a;
-  background: #fff0e8;
-  border-radius: 12px;
-  padding: 11px 13px;
-  font-size: 14px;
+#market .m-warn:not([hidden]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: #a12c3c;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  margin-top: -4px;
+}
+#market .m-warn::before {
+  content: '!';
+  display: grid;
+  place-items: center;
+  flex: 0 0 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: #ad3547;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+}
+#market #mk-view [aria-invalid=true]:not(.nc-reasons) {
+  border-color: #bd4154;
+  box-shadow: 0 0 0 1px #bd4154;
 }
 #market .m-check {
   background: #efe3f4;
@@ -1151,7 +1171,4 @@ body {
 }
 #market .m-stack :is(input, textarea, select) {
   scroll-margin: calc(var(--study-height, 0px) + 30px) 0 120px;
-}
-#market #mk-error {
-  scroll-margin-top: calc(var(--study-height, 0px) + 20px);
 }

@@ -227,7 +227,10 @@
     if(op==='edit'){
       const input=document.getElementById('gf-max');
       if(input.validity.badInput||input.value!==''&&!amount(input.value)){
-        input.focus();document.getElementById('gf-error').hidden=false;
+        input.setAttribute('aria-invalid','true');
+        input.setAttribute('aria-describedby','gf-error');
+        input.focus();
+        document.getElementById('gf-error').hidden=false;
         return false;
       }
       s.cap=Number(input.value)||0;s.strict=false;
@@ -276,6 +279,11 @@
   }
   document.addEventListener('input',ev=>{
     if(ev.target.id==='gf-query'&&!ev.isComposing)refreshQuery(ev.target);
+    if(ev.target.id==='gf-max' && ev.target.hasAttribute('aria-invalid')){
+      ev.target.removeAttribute('aria-invalid');
+      ev.target.removeAttribute('aria-describedby');
+      document.getElementById('gf-error').hidden=true;
+    }
   });
   document.addEventListener('compositionend',ev=>{
     if(ev.target.id==='gf-query')refreshQuery(ev.target);
@@ -362,7 +370,7 @@
         <b>撤摊日期</b><div>${[28,29,30].filter(day=>now()<close(day)).map(day=>chosen('6.'+day,'day:'+day,s.end===day)).join('')}</div>
         <label for="gf-max">每件最高价（元）</label>
         <div><input id="gf-max" type="number" inputmode="decimal" min="0.01" step="0.01" max="999999" placeholder="留空不限价" value="${s.cap||''}">${selectBtn('edit','应用预算','gf-apply')}</div>
-        <small id="gf-error" hidden>请输入 0.01 到 999999 之间的金额，最多两位小数。不限价可直接留空。</small>
+        <small id="gf-error" role="alert" hidden>请输入 0.01 到 999999 之间的金额，最多两位小数。不限价可直接留空。</small>
       </div>`:''}</section>
       <div class="gf-count" aria-live="polite"><span>${count} 个摊位 · ${matches.length} 件${s.order?' · '+orderLabels[s.order]:''}</span>
       ${canReset?selectBtn('clear','清空全部条件','gf-more'):'<small>点商品看详情 · 进摊可多选</small>'}</div>`;
@@ -563,14 +571,14 @@
     return {price,fairBase:base===''?'':Number(base),fairWas:show&&base!==''?Number(base):'',fairDay:day};
   }
   function validate(d){
-    if(!d.event)return '';
-    if(!amount(d.fairBase))return '请在上方填写普通售价，例如 35 元，最多保留两位小数。';
-    if(!amount(d.price))return '请在“毕业集市定价”中填写活动价，例如 20 元，最多保留两位小数。';
-    if(Number(d.price)>Number(d.fairBase))return '活动价不能高于普通售价，请把活动价改为 '+yuan(d.fairBase)+' 元或更低。';
+    if(!d.event)return null;
+    if(!amount(d.fairBase))return {target:'#mk-price',message:'请填写普通售价，最多保留两位小数。'};
+    if(!amount(d.price))return {target:'#mk-fair-price',message:'请填写活动价，最多保留两位小数。'};
+    if(Number(d.price)>Number(d.fairBase))return {target:'#mk-fair-price',message:'活动价不能高于普通售价 '+yuan(d.fairBase)+' 元。'};
     if(d.fairWas!==undefined&&d.fairWas!==''&&Number(d.price)>=Number(d.fairBase))
-      return '两个价格相同。请降低活动价，或关闭“显示原标价”。';
-    if(close(dayOf(d))<=now())return '这一天已撤摊，请换一个较晚的日期，或关闭“上架到毕业集市”。';
-    return '';
+      return {target:'#mk-fair-price',message:'两个价格相同，请降低活动价或关闭「显示原标价」。'};
+    if(close(dayOf(d))<=now())return {target:'#mk-fair-day',message:'这一天已撤摊，请换个日期。'};
+    return null;
   }
   window.campusFair={init,page,act,back,badge,editor,readEditor,validate,reset,live,codeOf,dayOf,today,minute,meetingSlots,parseBudget,clearSelection};
 })();
