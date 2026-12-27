@@ -187,7 +187,12 @@ module.exports = async function checkPickupNotices(browser, target) {
     await click('inbox');
     await click('inboxAt:orders');
     await click('order:lamp');
+    await count('[data-mk=pickup],[data-mk=cancel]',0);
+    // Start a fresh booking for the route transition. A stored parcel cannot move.
+    await click('home');
+    await click('detail:cup');
     await click('pickup');
+    await p.click('[data-st=site][data-site=A]');
     await click('book');
     await p.click('[data-st=route]');
     await p.click('[data-st=ride]');

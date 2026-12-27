@@ -261,6 +261,8 @@
     success = false,
     context = 0;
   let wishForm, appointment, review, editingWish;
+  // Separate unsent forms by product and handoff method, including during tutorial undo.
+  let bookingDrafts={};
   const chatDrafts = new Map();
   function currentDraft() {
     const editing = page==='edit' || (['preview','versions','why'].includes(page) && stack.at(-1)?.page==='edit');
@@ -284,7 +286,9 @@
     return mine?asOwn(mine):nc.locate(byId.get(id)||sample[0],db.profile.residence);
   };
   const order = () => db.orders[pid];
-  window.campusStation.connect(() => db.orders,()=>db.profile.residence,id=>get(id)?.name);
+  window.campusStation.connect(() => db.orders,()=>db.profile.residence,id=>get(id)?.name,()=>task===8?23*60:null);
+  const stored=o=>o?.mode==='自提'&&o.stage==='ready'&&!window.campusStation.expired(o);
+  const locked=o=>stored(o)||o?.stage==='done';
   const track = (type, detail) => window.studyEvent?.(type, detail);
   const key = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const field = (id, label, value, placeholder = '', type = 'text', max = 80) =>
@@ -345,6 +349,7 @@
     preview: '发布预览',
     published: '上架成功',
     inventory: '我的商品',
+    fairListing: '参加毕业集市',
     sold: '成交概况',
     unshelved: '已下架',
     graduation: '毕业集市',
@@ -437,6 +442,8 @@
       return true;
     }
     if(state.filter)filter=state.filter;
+    if(['meet','pickup'].includes(state.page)&&bookingDrafts[state.pid]?.[state.page])
+      appointment=bookingDrafts[state.pid][state.page];
     limit = state.limit || 20;
     showPage(state.page, state.pid, 'back', state.scroll, state.relatedScroll, state.panels);
     track('返回', titles[page]);
@@ -468,6 +475,7 @@
     limit = 20;
     filter = freshFilter();
     appointment = wishForm = review = undefined;
+    bookingDrafts={};
     editingWish = null;
     prepareAlerts();
     page='home'; stack=[];inboxTab=null;
@@ -477,7 +485,7 @@
     if (!task) resumeMarket();
   };
   window.marketSnapshot = () => ({
-    page, pid, db, filter, appointment, wishForm, review, stack, editingWish, inboxTab,
+    page, pid, db, filter, appointment, bookingDrafts, wishForm, review, stack, editingWish, inboxTab,
     scroll: window.scrollY, foundBook, foundSingle, limit, task, selectedName:get().name,
   });
   window.marketRestore = (source) => {
@@ -489,7 +497,7 @@
     clearToast();
     success = false;
     undoAction = null;
-    ({ page, pid, db, filter, appointment, wishForm, review, stack, editingWish,
+    ({ page, pid, db, filter, appointment, bookingDrafts={}, wishForm, review, stack, editingWish,
         foundBook, foundSingle, limit, inboxTab } = saved);
     render();
     window.scrollTo(0, saved.scroll || 0);
@@ -584,7 +592,8 @@
     return title===words.join('')?6:words.every(word=>title.includes(word))?3:1;
   }
   // Keep the home list and the numbers in its category picker in sync.
-  const browseStock=()=>all().filter(p=>page!=='home'||!p.own);
+  const soldItem=p=>db.orders[p.id]?.stage==='done';
+  const browseStock=()=>all().filter(p=>page!=='home'||(!p.own&&!soldItem(p)));
   function results(criteria=filter,stock=browseStock()) {
     const searching=page==='search' && !!norm(criteria.q);
     const ranks=new Map();
@@ -604,6 +613,8 @@
     else if(criteria.sort==='距离最近') items.sort((a,b)=>a.dist-b.dist);
     else if(searching) items.sort((a,b)=>ranks.get(b.id)-ranks.get(a.id)||a.dist-b.dist);
     else if(db.profile.residence!==nc.places[0])items.sort((a,b)=>a.dist-b.dist);
+    // Stable partition keeps the chosen ordering within each group.
+    if(page==='search')items.sort((a,b)=>Number(soldItem(a))-Number(soldItem(b)));
     return items;
   }
   const norm = (x) =>
@@ -645,7 +656,7 @@
   function home() {
     const [active, sold] = sales();
     return `${btn('search', `${icon('search', 21)}搜商品、摊主或地点<span class="m-end">搜索</span>`, 'm-search')}
-    ${btn('inventory',`<span class="x-owner">我的摊位 ${icon('next',15)}</span><span class="x-tallies"><span><b>${active}</b>在售</span><span><b>${sold}</b>已售</span></span><span class="x-spark"></span>`,'x-fair')}
+    ${btn('inventory',`<span class="x-owner">我的摊位</span><span class="x-tallies">在售 ${active} 件 · 已售 ${sold} 件</span><span class="x-manage">管理在售商品 ${icon('next',15)}</span><span class="x-spark"></span>`,'x-fair')}
     <div id="mk-shortcuts">${shortcuts()}</div>
     ${catTabs()}${grid(results())}
     ${muted('校内认证只核验身份。商品与交易均为模拟。')}`;
@@ -757,6 +768,7 @@
   view.addEventListener('focusin',syncFilterAction);
   view.addEventListener('focusout',()=>{if(page==='search')requestAnimationFrame(syncFilterAction)});
   function setFiltersFolded(folded) {
+    if(folded&&invalidSearchPrice())return;
     by('query').blur();
     filter.folded=folded;
     by('filters').toggleAttribute('inert',folded);
@@ -803,6 +815,11 @@
     return `<details class="x-checklist"><summary>${icon('check',17)}到手检查清单 <small id="x-checks">${marked.length} / ${fields.length}</small></summary>
       ${fields.map((v,i)=>`<label><input type="checkbox" data-inspect="${i}" ${marked.includes(i)?'checked':''}>${esc(v)}</label>`).join('')}</details>`;
   }
+  function sameStallCount(p){
+    if(!fair.live(p)||p.own||nc.blocked(db,p)||(order()&&order().stage!=='canceled'))return 0;
+    return all().filter(q=>q.id!==p.id&&q.seller===p.seller&&fair.codeOf(q)===fair.codeOf(p)&&
+      fair.live(q)&&!q.own&&(!db.orders[q.id]||db.orders[q.id].stage==='canceled')).length;
+  }
   function detail(p) {
     const state = order();
     const available = !p.own && (!state||state.stage==='canceled');
@@ -818,7 +835,7 @@
         <div class="x-tags">${tag(esc(p.grade),'m-soft')}${tag(esc(p.cat))}${p.age?tag(esc(p.age),'x-muted'):''}${available?tag('可自提','x-muted'):''}</div>
       </div>
     </section>
-    ${fair.badge(p)}
+    ${fair.badge(p,sameStallCount(p))}
     ${p.own?status('这是你发布的商品，可在我的摊位继续编辑。'):id}
     ${state?list(link('order','clock',stageName(state),esc(state.point)+' · '+esc(state.mode))):''}
     ${section(`<h2>规格与成色</h2>${productSpecs(p)}
@@ -861,13 +878,15 @@
     const conversations = db.messages[pid] || [];
     const suggestions=['方便验货吗？','价格能商量吗？','可以寄存吗？'];
     if(nc.blocked(db,p))return mini(p)+status('已拉黑该摊主，不再接收新消息。')+section(conversations.map(m=>'<p>'+esc(m.text)+'</p>').join(''))+nc.tools(db,p);
+    const existing=order();
+    const booked=existing && (inProgress(existing)||existing.stage==='done');
     return `${mini(p)}<div class="x-dialog">
       <div class="x-byline">${esc(p.seller)}同学 · 模拟会话</div>
-      <div class="m-bubble">你好，${esc(p.name)}还在。${esc(p.desc)}</div>
+      <div class="m-bubble">${booked?esc(p.name)+' · '+esc(stageName(existing)):'你好，'+esc(p.name)+'还在。'+esc(p.desc)}</div>
       ${conversations.map(m=>`<div class="m-bubble ${m.mine?'m-mine':''}">${esc(m.text)}</div>`).join('')}
       ${conversations.at(-1)?.mine?'<div class="x-typing">对方正在输入<span>...</span></div>':''}</div>
       ${nc.tools(db,p)}<div class="x-quick">${suggestions.map(q=>btn('phraseChat:'+q,q,'m-chip')).join('')}</div>
-      ${two(btn('meet','约面交'),btn('pickup','自取柜'))}
+      ${booked?btn('order','查看交接进度'):two(btn('meet','约面交'),btn('pickup','自取柜'))}
       <div class="x-composer"><input type="text" id="mk-msg" maxlength="200" value="${esc(chatDrafts.get(pid)?.text)}" placeholder="给摊主发消息…" aria-label="聊天消息" enterkeyhint="send">${main('send','发送')}</div>`;
   }
   // Every piece is locked by the same appointment. Read one entry per ticket after JSON reload.
@@ -908,13 +927,14 @@
     if (slot) {
       o.day=slot.label;
       o.fairDate=slot.date;
-      if (!inSlot(slot,o.time)) o.time=o.time<slot.min?slot.min:slot.max;
+      if(o.time && !inSlot(slot,o.time))o.time=o.time<slot.min?slot.min:slot.max;
     }
     const days=slots?slots.options.map(s=>s.label):['今天','明天','后天'];
     const times=task===4&&db.changeAsked&&pid==='sport-7-2'?['18:30','19:00','19:30','20:00']:['18:30','19:00','20:00','21:00'];
     const timeField='<label class="m-field">面交时间<input type="time" id="mk-time" value="'+esc(o.time)+'"'+
       (slot?' min="'+slot.min+'" max="'+slot.max+'"':'')+'></label>';
     return `${ticketView(p,o)}
+      ${!o.ticket&&sameStallCount(p)?btn('addFromStall',icon('store',18)+'再选同摊商品，一起面交'+icon('next',15),'m-btn gf-add-more'):''}
       ${section(`<h3>约定时间与地点</h3>
       ${task===4&&pid==='sport-7-2'&&db.changeAsked&&!db.changeRecovered?'<small>摊主提议今天 19:30，地点不变。</small>':''}
       ${field('point','面交地点',o.point,'请输入校园公共地点','text',40)}
@@ -927,7 +947,7 @@
   }
   function stageName(o) {
     if(window.campusStation.expired(o))return '已超时';
-    if (o.stage === 'change') return '摊主申请改为今天 19:30';
+    if (o.stage === 'change') return o.mode==='自提'?'需更换地点':'摊主申请改为今天 19:30';
     if (o.stage === 'canceled') return '已取消';
     if (o.stage === 'done') return '已完成';
     if(o.stage==='pending')return o.acceptedAt?'待存件':'待确认';
@@ -988,13 +1008,25 @@
     const readyAt=start+(timed?1600:pickup?5400:3000);
     if(pickup&&!o.acceptedAt)later(()=>{
       if(db.orders[id]!==o||o.stage!=='pending'||Date.now()>=readyAt)return;
+      if(!window.campusStation.canAccess(o.point,acceptedAt))return requestNewSite(id,o);
       o.acceptedAt=acceptedAt;
       save();
       refreshTrade(id,o);
     },Math.max(0,acceptedAt-Date.now()));
     later(()=>confirmTrade(id,o,readyAt),Math.max(0,readyAt-Date.now()));
   }
+  function requestNewSite(id,o){
+    setTicket(id,o,{stage:'change',read:false});
+    save();
+    track('模拟回复',get(id).name+' · 取件地点未开放');
+    if(!refreshTrade(id,o)&&page!=='inbox')toast('取件地点未开放，重新选择','order:'+id);
+  }
   function refreshTrade(id,o){
+    if(pid===id && stored(o) && ['pickup','meet','cancel'].includes(page)){
+      showCurrentOrder();
+      toast('商品已存入，请按原取件码取件。');
+      return true;
+    }
     const viewingOrder=page==='order' && (pid===id||o.ids?.includes(pid));
     const viewingStation=page==='station' && o.mode==='自提';
     if(viewingOrder){
@@ -1026,6 +1058,7 @@
       else { refreshBadges(); toast('摊主想换个时间 · 查看约定','order:'+id); }
       return;
     }
+    if(o.mode==='自提'&&!window.campusStation.canAccess(o.point,readyAt))return requestNewSite(id,o);
     setTicket(id,o,{stage:'ready',readyAt,read:false});
     if(task===4&&id==='sport-7-2'&&db.changeAsked&&!db.changeRecovered&&o.mode==='面交'&&o.day==='今天'&&o.time==='19:30'){
       db.changeRecovered=true;
@@ -1038,13 +1071,20 @@
     if (!viewing && page!=='inbox') toast(o.mode==='面交'?'摊主已确认，查看约定':'商品已存好，查看取件码','order:'+id);
     verifyTask1();
   }
+  function showCurrentOrder(){
+    // Don't return to stale confirmation pages after booking or changing a reservation.
+    while(stack.at(-1)?.pid===pid && ['meet','pickup','order','cancel'].includes(stack.at(-1).page))stack.pop();
+    delete bookingDrafts[pid];
+    go('order',pid,true);
+  }
   function sendOrder() {
     const mode = page === 'pickup' ? '自提' : '面交';
-    if(order()?.stage==='done')return go('order');
     if(order()?.ids&&order().stage!=='canceled'&&order().ticket!==appointment.ticket)return warn('这件商品已有同摊约定。请到「消息」里查看或修改整单。');
     const point = val('point'),
       time = val('time'),
       day = val('day');
+    if(mode==='自提'&&order()?.mode===mode&&order().stage==='pending'&&point===order().point)
+      return showCurrentOrder();
     if(!point)return mode==='自提'?warn('请选择一个自取柜。','.st-choice-list'):warn('请填写面交地点。','#mk-point');
     if(mode==='面交'&&!time)return warn('请选择面交时间。','#mk-time');
     if (mode==='面交') {
@@ -1064,14 +1104,14 @@
     if(mode==='面交'&&appointment.ids){
       const ids=appointment.ids,err=bundleError(ids,appointment.ticket);
       if(err)return warn(err);
-      o.ids=ids.slice();o.ticket=key();o.total=Number(ids.reduce((sum,k)=>sum+Number(get(k).price),0).toFixed(2));fair.clearSelection(db);
+      o.ids=ids.slice();o.ticket=key();o.total=Number(ids.reduce((sum,k)=>sum+Number(get(k).price),0).toFixed(2));fair.clearSelection(db,fair.codeOf(get(ids[0])));
       track('同摊预约',ids.join('、')+'｜'+ids.length+'件');
     }
     if(task===4&&id==='sport-7-2'&&db.changeAsked)beginRecovery('面交改期','重新发出预约');
     setTicket(id,o);
     save();
     track('发出预约', `${get().name} · ${mode} · ${point} ${day} ${time}`);
-    go('order', pid, true);
+    showCurrentOrder();
     scheduleTrade(id,o);
   }
   function wishSummary(w){
@@ -1079,13 +1119,39 @@
     const max=Number(w.max)>0?'不超过 '+Number(w.max)+' 元的':'';
     return '未来 '+w.days+' 天，'+w.dist+' 米内有'+max+target+'上架，'+(w.notify?'就在「消息」里提醒你。':'只在「帮我找」中更新。');
   }
+  function relatedWish(w){
+    if(!norm(w.name))return null;
+    const same=db.wishes.filter(x=>x.id!==editingWish&&!x.paused&&x.until>Date.now()&&canonical(x.name)===canonical(w.name));
+    if(!same.length)return null;
+    const exact=same.find(x=>x.max===Number(w.max)&&x.dist===Number(w.dist)&&x.days===Number(w.days)&&
+      (x.cat||'全部')===(w.cat||'全部')&&JSON.stringify(x.path||[])===JSON.stringify(w.path||[])&&
+      !!x.grade===!!w.grade&&!!x.notify===!!w.notify);
+    return {previous:exact||same[0],exact:!!exact};
+  }
+  function wishHint(w){
+    const match=relatedWish(w);
+    if(!match||editingWish&&!match.exact)return '';
+    const {previous:q,exact}=match;
+    const summary=['¥'+q.max+' 以内',q.dist+' 米内',q.days+' 天'];
+    if(q.cat&&q.cat!=='全部')summary.push([q.cat,...(q.path||[])].join(' / '));
+    if(q.grade)summary.push('九成新以上');
+    if(!q.notify||!db.profile.alerts)summary.push('提醒已关闭');
+    const heading=exact?(q.notify?'你已经设过这条提醒了':'你已经保存过这个条件了'):'已有「'+q.name+'」'+(q.notify?'提醒':'搜索条件');
+    return '<div><strong>'+esc(heading)+'</strong><small>'+esc(summary.join(' · '))+'</small></div>'+
+      (exact?flat('back','返回'):flat('editWish:'+q.id,'修改原提醒'));
+  }
   function refreshWish(){
     const label=by('summary');
     if(label)label.textContent=wishSummary(wishForm);
+    const hint=by('wish-hint');
+    if(hint)hint.innerHTML=wishHint(wishForm);
     const button=dock.querySelector('[data-mk="saveWish"]');
     if(button)button.textContent=wishAction();
   }
   function wishAction(){
+    const match=relatedWish(wishForm);
+    if(match?.exact)return match.previous.notify?'修改原提醒':'修改原条件';
+    if(match&&!editingWish&&fair.amount(wishForm.max))return wishForm.notify?'另存一条提醒':'另存一条搜索条件';
     return editingWish?(wishForm.notify?'保存修改并开启提醒':'保存修改，关闭提醒'):(wishForm.notify?'开启新货提醒':'只保存搜索条件');
   }
   function wishEditor() {
@@ -1094,6 +1160,7 @@
     ${section(`${field('keyword','想买什么',w.name,'输入商品名，例如羽毛球拍','text',48)}
     <div class="m-row m-wrap m-gap">${['台灯','羽毛球拍','高等数学'].map(term=>btn('keyword:'+term,term,'m-chip')).join('')}</div>
     ${field('budget','最多愿意花多少钱（元）',w.max,'填写能接受的最高价','number')}
+    <div class="x-wish-hint" id="mk-wish-hint" role="status">${wishHint(w)}</div>
     ${two(select('range','最远距离（米）',w.dist,[300,500,1000,3000]),select('days','帮我找几天',w.days,[7,14,30,60,90]))}
     ${(w.cat&&w.cat!=='全部'||w.grade)?'<div class="m-even"><b>'+esc([w.cat||'全部',...(w.path||[])].join(' / '))+(w.grade?' · 九成新以上':'')+'</b>'+flat('clearExtras','不限分类和成色')+'</div>':''}
     ${toggle('notify','有新货时提醒我',w.notify,'关闭后仍可到「帮我找」查看匹配结果。')}`)}
@@ -1139,10 +1206,11 @@
      const hits = all().filter((p) => matches(w, p));
      const expired = w.until < Date.now();
      return section(`<div class="m-even"><h2>${esc(w.name)}</h2>${tag(expired ? '已到期' : w.paused ? '已暂停' : '持续搜索中', expired || w.paused ? 'm-wash' : 'm-soft')}</div>
- <p>最高 ¥${w.max} · ${w.dist} 米内 · ${w.days} 天${w.cat&&w.cat!=='全部'?' · '+esc([w.cat,...(w.path||[])].join(' / ')):''}${w.grade?' · 九成新以上':''}</p>
+ <div class="x-wish-budget"><p>最高 ¥${w.max} · ${w.dist} 米内 · ${w.days} 天${w.cat&&w.cat!=='全部'?' · '+esc([w.cat,...(w.path||[])].join(' / ')):''}${w.grade?' · 九成新以上':''}</p>
+ ${flat('editWish:'+w.id,'修改条件')}</div>
  ${muted(`${w.notify && db.profile.alerts ? '已开启匹配提醒' : '提醒已关闭'} · ${new Date(w.until).toLocaleDateString('zh-CN')} 到期`)}
  ${matchesPanel(w,hits)}
- <div class="m-even">${flat('editWish:' + w.id, '修改条件')}${expired ? '' : flat('pauseWish:' + w.id, w.paused ? '继续帮我找' : '暂停查找')}${flat('removeWish:' + w.id, '删除')}</div>`);
+ <div class="m-even">${expired ? '' : flat('pauseWish:' + w.id, w.paused ? '继续帮我找' : '暂停查找')}${flat('removeWish:' + w.id, '删除')}</div>`);
    })
    .join('')}`;
   }
@@ -1163,7 +1231,12 @@
       paused: false,
     };
     if(!norm(w.name))return warn(task===3?'「想买什么」还没填，请输入「羽毛球拍」。':'请填写商品名。','#mk-keyword');
-    if(!Number.isFinite(w.max)||w.max<0.01||w.max>999999)return warn(task===3?'请在预算栏填 35，表示最多愿意出 35 元。':val('budget')?'预算应在 0.01 至 999999 元之间。':'请填写预算。','#mk-budget');
+    if(!fair.amount(val('budget')))return warn(task===3?'请在预算栏填 35，表示最多愿意出 35 元。':val('budget')?'预算应为 0.01 至 999999 元，最多两位小数。':'请填写预算。','#mk-budget');
+    const match=relatedWish(w);
+    if(match?.exact){
+      track('修改已有提醒',match.previous.id);
+      return newWish(match.previous);
+    }
     w.until = Date.now() + w.days * 86400000;
     w.seen = [];
     if (w.notify) db.profile.alerts = true;
@@ -1446,12 +1519,50 @@
       ${muted('上方色条按成交件数分布。金额为模拟成交价合计。')}`)+btn('inventory','管理在售商品');
     }
     const hidden=page==='unshelved';
-    const items=hidden?archived:db.listings.filter(p=>!p.hidden);
+    const items=hidden?archived:db.listings.filter(p=>!p.hidden&&!soldItem(p));
     return heading+tabs+(items.length?items.map(raw=>{
       const p=asOwn(raw);
-      return section(`<div class="x-stock">${photo(p,'m-th')}<div><h3>${esc(p.name)}</h3><span>${esc(p.grade)} · ${esc(p.cat)}</span>${price(p.price)}</div></div>
-        <div class="x-stock-actions">${hidden?main('relist:'+p.id,'重新上架'):flat('withdraw:'+p.id,'下架')+flat('change:'+p.id,'编辑商品')+btn('detail:'+p.id,'查看详情','m-chip')}</div>`);
+      const label=p.event?'管理集市':'参加毕业集市';
+      const details=btn('detail:'+p.id,photo(p,'m-th')+'<span class="x-stock-text"><b>'+esc(p.name)+'</b><small>'+esc(p.grade)+' · '+esc(p.cat)+'</small>'+price(p.price)+(p.event?'<small class="x-in-fair">毕业集市 · 6 月 '+fair.dayOf(p)+' 日撤摊</small>':'')+'</span>'+icon('next',17),'x-stock','aria-label="查看详情 '+esc(p.name)+'"');
+      return section(`${details}
+        <div class="x-stock-actions">${hidden?main('relist:'+p.id,'重新上架'):flat('withdraw:'+p.id,'下架')+flat('change:'+p.id,db.edits[p.id]?'继续编辑':'编辑商品')+btn('fairListing:'+p.id,label,'m-chip','aria-label="'+label+' '+esc(p.name)+'"')}</div>`);
     }).join(''):status(hidden?'暂无下架商品。下架后可以在这里重新上架。':'暂时没有在售商品。发布新闲置，或从「已下架」中恢复。'));
+  }
+  // Only commit the fair fields on confirmation. A separate item draft stays private.
+  function fairListing(p){
+    const base=p.fairBase??p.price;
+    const draft=p.event?p:{...p,event:true,fairBase:base,price:'',fairDay:30,fairWas:''};
+    const toggleFair=p.event?toggle('event','参加毕业集市',true,'退出后按普通售价 ¥'+base+' 继续出售。'):
+      '<input type="checkbox" id="mk-event" checked hidden>';
+    return section(`<div class="x-stock">${photo(p,'m-th')}<span class="x-stock-text"><b>${esc(p.name)}</b>
+        <span>普通售价 ${price(base)}</span></span></div>
+        <input id="mk-price" type="hidden" value="${esc(base)}">${toggleFair}${fair.editor(draft)}`)+
+      main('saveFair',p.event?'保存修改':'确认参加')+flat('back','取消');
+  }
+  function saveFair(){
+    const item=db.listings.find(p=>p.id===pid&&!p.hidden);
+    if(!item||soldItem(item))return warn('这件商品已不在售。','[data-mk=saveFair]');
+    const patch={event:by('event').checked,...fair.readEditor()};
+    const error=fair.validate(patch);
+    if(error)return warn(error.message,error.target);
+    patch.price=Number(patch.price);
+    const previous=db.listings,draft=db.edits[pid];
+    db.listings=previous.map(p=>p===item?{...p,...patch}:p);
+    // Preserve unpublished text and the draft's ordinary price across enrollment changes.
+    if(draft){
+      const base=draft.fairBase??draft.price;
+      db.edits[pid]={...draft,...patch,price:patch.event?patch.price:base,
+        fairBase:patch.event?base:null,fairWas:patch.fairWas?base:''};
+    }
+    if(!save()){
+      db.listings=previous;
+      if(draft)db.edits[pid]=draft;
+      clearToast();
+      return warn('保存失败，请清理本机空间后重试。','[data-mk=saveFair]');
+    }
+    track('确认发布',item.name+' · '+(patch.event?'毕业集市 ¥'+patch.price:'退出毕业集市'));
+    window.marketBack();
+    toast(!patch.event?'已退出毕业集市，恢复普通售价':item.event?'已更新集市信息':'已参加毕业集市');
   }
   function account() {
     const p = db.profile;
@@ -1471,8 +1582,8 @@
     if (!d.name.trim()) return {target:'#mk-name',message:'请填写商品名称。'};
     if (preview && !d.desc.trim()) return {target:'#mk-description',message:'请补充商品描述。'};
     if (preview && d.event) return fair.validate(d);
-    if (preview && (!(Number(d.price) >= 0.01) || Number(d.price) > 999999))
-      return {target:'#mk-price',message:task===2?'请填写 26 元。':d.price?'售价应在 0.01 至 999999 元之间。':'请填写售价。'};
+    if (preview && !fair.amount(d.price))
+      return {target:'#mk-price',message:task===2?'请填写 26 元。':d.price?'售价应为 0.01 至 999999 元，最多两位小数。':'请填写售价。'};
     return null;
   }
   function saveFields() {
@@ -1512,20 +1623,17 @@
  ${section(toggle('event', '上架到毕业集市', d.event, '开启后可设置活动价和撤摊日期')+fair.editor(d))}
  ${two(btn('saveDraft', '保存草稿'), main('preview', d.id?'预览修改':'预览商品'))}`;
   }
+  function draftVersion(d) {
+    const {name,desc,price,grade,cat,usedAI,event,fairBase=null,fairWas='',fairDay=null}=d;
+    return {name,desc,price,grade,cat,usedAI,event,fairBase,fairWas,fairDay};
+  }
   function generate() {
     saveFields();
     const d = currentDraft(),
       reason = validDraft(d);
     if (reason) return warn(reason.message,reason.target);
     if (d.desc || d.price || d.usedAI)
-      d.history.unshift({
-        name: d.name,
-        desc: d.desc,
-        price: d.price,
-        grade: d.grade,
-        cat: d.cat,
-        usedAI: d.usedAI,
-      });
+      d.history.unshift(draftVersion(d));
     const name = d.name.trim();
     d.desc = d.usedAI
       ? `${d.name.trim()}，${d.grade}。支持校内面交，见面可检查实物。`
@@ -1561,6 +1669,7 @@
       id: d.id || key(),
       seller: db.profile.display ? db.profile.name : '匿名',
       price: Number(d.price),
+      hidden:false,
       own: true,
       dist: 0,
       place: db.profile.residence,
@@ -1641,6 +1750,7 @@
       case 'map':
         return window.campusStation.map(appointment?.point || o?.point || p.place);
       case 'cancel':
+        if(locked(o))return orderPage(p);
         return `${ticketView(p,o)}${section(`<h2>${o.ids?.length>1?'要取消这 '+o.ids.length+' 件商品的面交吗？':'要取消这次预约吗？'}</h2><p>取消后，原预约和交接凭证会立即作废。想换个时间，可以重新商量。</p>${main(o.mode === '面交' ? 'meet' : 'pickup', o.mode === '面交' ? '重新商量时间' : '更换自提点')}${btn('doCancel', '确认取消预约', 'm-btn m-danger')}${flat('back', '保留原预约')}`)}`;
       case 'verify':
         return `${ticketView(p,o)}${section(`${tag('当前为卖家视角')}<h3>请买家出示交接码</h3>${field('code', '输入买家提供的 4 位数字', '', '交接码', 'number')}${main('checkCode', '核验交接码')}${flat('back', '切回买家视角')}`)}${muted('模拟核验，仅用于演示交接流程。')}`;
@@ -1678,6 +1788,8 @@
           : `${status('点商品图上的星星，就能在这里找到它。')}${main('home', '去逛集市')}`;
       case 'inventory': case 'sold': case 'unshelved':
         return inventory();
+      case 'fairListing':
+        return fairListing(p);
       case 'graduation':
         return fair.page(all(),db);
       case 'publish':
@@ -1711,7 +1823,7 @@
       return `<div class="m-dock">${btn('back', '返回上一页')}${order() && order().stage !== 'canceled' ? main('order', '查看交接进度') : main('meet', '约面交')}</div>`;
     if (page === 'meet' && !by('time')) return '';
     if (page === 'meet' || page === 'pickup')
-      return `<div class="m-dock">${main('book', page === 'meet' ? (appointment?.ids?.length>1?'一起约面交 · '+appointment.ids.length+' 件':'发送面交预约') : '确认预约')}</div>`;
+      return `<div class="m-dock">${main('book', page === 'meet' ? (appointment?.ids?.length>1?'一起约面交 · '+appointment.ids.length+' 件':'发送面交预约') : (order()?.stage==='pending'&&order()?.mode==='自提'?'确认取件地点':'确认预约'))}</div>`;
     if (page === 'wish') return `<div class="m-dock">${main('saveWish',wishAction())}</div>`;
     const active =
       {
@@ -1734,14 +1846,14 @@
     markRead();
     const unread=unreadState();
     watchExpiry(unread.until);
-    const title = page==='wish'&&editingWish?'修改新货提醒':titles[page];
+    const title = page==='wish'&&editingWish?'修改新货提醒':page==='fairListing'&&get().event?'管理毕业集市':titles[page];
     view.dataset.screen=page;
     document.title = `${title} · 清闲易刻`;
     const head =
       page === 'home'
         ? `<header class="m-top"><span class="m-brand">${icon('store', 23)}</span><span class="m-word">清闲易刻</span>${btn('residence',icon('pin',13)+'<span>'+esc(nc.short[nc.places.indexOf(db.profile.residence)]||'居住区')+'</span>','nc-loc','aria-label="更改我的居住区"')}<span class="m-push"></span>${studyLink()}</header>`
         : page === 'search' ? searchHeader()
-        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page==='inbox'&&unread.total?flat('readAll','全部已读'):''}${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='residence'?flat('back','完成'):page==='graduation'?'':btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"')}</header>`;
+        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page==='inbox'&&unread.total?flat('readAll','全部已读'):''}${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='residence'?flat('back','完成'):page==='graduation'?btn('inventory','参加集市','x-fair-enter'):page==='fairListing'?'':btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"')}</header>`;
     root.dataset.screen=page;
     view.innerHTML =
       head + `<main class="m-stack"><div id="mk-error" role="alert" hidden></div>${screen(unread)}</main>`;
@@ -1816,6 +1928,7 @@
     const prohibit=()=>nc.blocked(db,p);
     if(task===5&&db.publishFailed&&!db.publishRecovered&&page==='preview'&&['back','confirmPublish'].includes(a))beginRecovery('发布中断',a==='back'?'返回草稿':'点击重新发布');
     if(['meet','pickup','book','send','phraseChat'].includes(a)&&prohibit())return toast('已拉黑该摊主，解除后才能联系。');
+    if(['meet','pickup','cancel','doCancel','book'].includes(a)&&locked(order()))return showCurrentOrder();
     switch (a) {
       case 'resetDemo':
         if (page==='profile' && !task && !window.studyActive) by('reset-demo').showModal();
@@ -1945,6 +2058,7 @@
         return activate('submitQuery');
       }
       case 'submitQuery': {
+        if(invalidSearchPrice())return;
         readQuery();
         rememberSearch();
         by('query').value=filter.q;
@@ -2034,11 +2148,31 @@
       case 'revisitStall':
         fair.act('focus:'+fair.codeOf(p),db);
         return go('graduation');
+      case 'addFromStall':{
+        const ids=appointment.ids||[pid],err=bundleError(ids);
+        if(err)return toast(err);
+        fair.act('visit:'+fair.codeOf(p)+':'+pid,db,ids);
+        return go('graduation');
+      }
       case 'bundle':{
         const ids=id.split(','),err=bundleError(ids);
         if(err)return toast(err);
-        appointment={ids,point:get(ids[0]).place,day:'今天',time:'18:30'};
-        return go('meet',ids[0]);
+        const first=get(ids[0]),source=stack.at(-1);
+        const resume=source?.page==='meet'&&fair.codeOf(get(source.pid))===fair.codeOf(first)&&get(source.pid).seller===first.seller;
+        const previous=resume?appointment:bookingDrafts[first.id]?.meet;
+        if(resume){
+          stack.pop();
+          fair.returnToSource(db);
+        }
+        appointment={ids,point:previous?.point??first.place,day:previous?.day||'今天',time:previous?.time??'18:30'};
+        const slots=meetingSlots();
+        const slot=slots?.options.find(s=>s.label===appointment.day);
+        const conflict=previous&&slots?.options.length&&(!slot||!inSlot(slot,appointment.time));
+        if(conflict)appointment.time='';
+        delete bookingDrafts[first.id];
+        go('meet',first.id,resume);
+        if(conflict)warn('原时间不在可约时段内。最早撤摊时间是 6 月 '+slots.end+' 日 21:00，请重新选时间。','#mk-time');
+        return;
       }
       case 'order':{
         const k=id||pid,t=db.orders[k];
@@ -2049,18 +2183,17 @@
         const prev = order();
         if(task===4&&db.changeAsked&&pid==='sport-7-2')beginRecovery('面交改期','重新打开预约');
         if(a==='pickup'&&prev?.ids&&prev.stage!=='canceled')return go('order',prev.ids[0]);
-        if (prev?.stage === 'done') return go('order');
+        const sameMode=prev && prev.stage!=='canceled' && prev.mode===(a==='meet'?'面交':'自提');
+        const forms=bookingDrafts[pid]??={};
         const point =
           a === 'pickup' ? ''
             : pid === 'book'
               ? '第一食堂南门'
               : p.place;
-        appointment = {
-          point,
-          day: '今天',
-          time: '18:30',
-          ...(prev?.stage!=='canceled'&&prev?.mode === (a === 'meet' ? '面交' : '自提') ? prev : {}),
-        };
+        appointment=forms[a]??={point,day:'今天',time:'18:30',...(sameMode?prev:{})};
+        // Toggling back is a return, not another level in the back stack.
+        if(['meet','pickup'].includes(page)&&stack.at(-1)?.page===a&&stack.at(-1).pid===pid)
+          return window.marketBack();
         return go(a);
       }
       case 'time':
@@ -2124,6 +2257,7 @@
           }else prev.stage='canceled';
           save();
           track('取消预约', p.name);
+          delete bookingDrafts[pid];
           stack = [];
           go('order', pid, true);
         }
@@ -2132,6 +2266,13 @@
         if (val('code') !== '4268') return warn('交接码不对，请和买家核对。','#mk-code');
       case 'complete':
         if (order()?.stage === 'ready') {
+          if(order().mode==='自提'){
+            const door=view.querySelector('.st-assigned[aria-expanded="true"]');
+            if(!door||!stored(order())||!window.campusStation.canAccess(order().point)){
+              window.campusStation.refreshTicket();
+              return;
+            }
+          }
           setTicket(pid,order(),{stage:'done',completedAt:Date.now()});
           save();
           track('交接完成', p.name + ' · ' + order().mode);
@@ -2223,6 +2364,8 @@
         save();
         render();
         return;
+      case 'saveFair':
+        return saveFair();
       case 'clearDraft':
         rememberUndo(['draft']);
         db.draft = blankDraft();
@@ -2245,8 +2388,7 @@
       case 'restore': {
         const version = d.history.splice(Number(id), 1)[0];
         if (!version) return;
-        const { name, desc, price, grade, cat, usedAI } = d;
-        d.history.unshift({ name, desc, price, grade, cat, usedAI });
+        d.history.unshift(draftVersion(d));
         Object.assign(d, version);
         save();
         track('恢复草稿', d.name);
@@ -2268,9 +2410,8 @@
         return;
       }
       case 'withdraw':
-        rememberUndo(['edits','listings']);
+        rememberUndo(['listings']);
         db.listings = db.listings.map(x => x.id===id ? {...x,hidden:true} : x);
-        delete db.edits[id];
         save();
         render();
         toast('商品已下架 · 撤销','undo');
@@ -2315,6 +2456,10 @@
   root.addEventListener('input', (e) => {
     clearFieldError(e.target);
     if(e.target.id==='br-max')browse.editBudget(filter,e.target);
+    if(page==='fairListing'){
+      fair.readEditor();
+      view.querySelector('[data-mk=saveFair]').textContent=by('event').checked?(get().event?'保存修改':'确认参加'):'退出毕业集市';
+    }
     if (page==='chat' && e.target.id==='mk-msg') {
       const text=e.target.value;
       if (text.trim()) chatDrafts.set(pid,{text,at:Date.now()});
@@ -2347,9 +2492,16 @@
       filter.autoPrice=!!cap;
       filter.strict=strict;
       by('max').value=filter.max;
+      clearFieldError(by('max'));
     }
     filter.q=words;
     filter.rawQuery=cap?raw:undefined;
+    return true;
+  }
+  function invalidSearchPrice(){
+    const input=by('max');
+    if(!input||(!input.validity.badInput&&(!input.value||fair.amount(input.value))))return false;
+    warn('最高价应为 0.01 至 999999 元，最多两位小数。','#mk-max');
     return true;
   }
   function readFilters(input) {
@@ -2359,6 +2511,7 @@
       if (scrollY>0) window.scrollTo(0,0);
     }
     if (input.id==='mk-max') {
+      if(invalidSearchPrice())return;
       Object.assign(filter,{max:val('max'),autoPrice:false,strict:false,rawQuery:undefined});
       by('query').value=filter.q;
     }

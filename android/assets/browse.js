@@ -254,7 +254,7 @@
       case 'apply':{
         const el=document.getElementById('br-max');
         const max=Number(el?.value);
-        if(!max||!el.checkValidity()||max<.01||max>999999){
+        if(!window.campusFair.amount(el?.value)){
           drawers.set(f,{mode:'max',invalid:true,draft:el?.value||''});
           return '价格输入无效';
         }

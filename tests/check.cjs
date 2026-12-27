@@ -87,15 +87,33 @@ async function assess(browser,bit){
     await actions('wishes','newWish','keyword:羽毛球拍',['budget','50'],['days','14'],'saveWish');
     await match('羽毛球拍');await click('detail:pair');if(incomplete)await click('back');
    }else if(k===7){
-    await click('graduation');await p.fill('#gf-query','今天撤摊 30元内 风扇');await actions('fair:focus:A01','fair:pick:dorm-0-3');
-    if(!incomplete)await click('fair:pick:dorm-10-3');
+    if(incomplete){
+      await click('graduation');await p.fill('#gf-query','今天撤摊 30元内 风扇');
+      await actions('fair:focus:A01:dorm-0-3','fair:pick:dorm-0-3');
+    }else{
+      await actions('search',['query','风扇'],'detail:dorm-0-3','meet','time:19:00','addFromStall','fair:pick:dorm-10-3');
+    }
     await actions('bundle:dorm-0-3'+(incomplete?'':',dorm-10-3'),'book',1800);
    }else if(k===8){
-    assert.equal(await p.evaluate(()=>marketSnapshot().pid),'cup');await actions('pickup',incomplete?'[data-st="site"][data-site="B"]':'[data-st="site"][data-site="A"]','book','[data-st=unlock]','complete');
+    assert.equal(await p.evaluate(()=>marketSnapshot().pid),'cup');
+    await actions('pickup',incomplete?'[data-st="site"][data-site="B"]':'[data-st="site"][data-site="A"]','book');
+    if(incomplete){
+      await p.waitForFunction(()=>marketSnapshot().db.orders.cup.stage==='change');
+      assert.match(await p.locator('.st-view').innerText(),/23:00/);
+      assert.equal(await p.locator('.st-ticket,[data-st=unlock],[data-mk=complete]').count(),0);
+      assert.ok(await p.locator('.st-view [data-mk=pickup]').isVisible());
+    }else await actions('[data-st=unlock]','complete');
    }else if(k===9){
-    await actions('inventory','change:text-74');assert.equal(await p.locator('#mk-fair-price').isVisible(),false);await actions('#mk-event',['fair-price','24'],['fair-day',incomplete?'30':'29'],'preview','confirmPublish');
+    if(incomplete){
+      await actions('inventory','change:text-74');
+      assert.equal(await p.locator('#mk-fair-price').isVisible(),false);
+      await actions('#mk-event',['fair-price','24'],['fair-day','30'],'preview','confirmPublish');
+    }else await actions('graduation','inventory','fairListing:text-74',['fair-price','24'],['fair-day','29'],'saveFair');
    }else if(k===10){
-    await actions('wishes','editWish:seed-tennis',['budget','150'],'saveWish','matches:seed-tennis');if(!incomplete)await click('favorite:sport-7-1');
+    if(incomplete)await actions('wishes','editWish:seed-tennis');
+    else await actions('wishes','newWish',['keyword','网球拍'],['budget','100'],'saveWish');
+    await actions(['budget','150'],'saveWish','matches:seed-tennis');
+    if(!incomplete)await click('favorite:sport-7-1');
    }else if(k===11){
     await actions('chat:headphones','report','[name="ncReason"][value="0"]');if(!incomplete)await click('#nc-do');await click('fileReport');
    }else throw Error('unknown task '+k);
@@ -205,6 +223,8 @@ async function checkDeadlines(b){
 (async()=>{const b=await chromium.launch({channel:'msedge',headless:true});try{
  const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);
  await require('./feedback.cjs')(b,target,bridge);
+ await require('./trade-lifecycle.cjs')(b,target,bridge);
+ await require('./fair-and-alerts.cjs')(b,target);
  await require('./navigation.cjs')(b,target);
  await require('./feed.cjs')(b,target);
  await require('./market-flows.cjs')(b,target);

@@ -866,14 +866,18 @@ function saveReview(){
  for(const row of reflections())event('功能反馈',JSON.stringify(row));
  event('最终建议',$('qFinal').value.trim());
 }
-let pauseOrigin=0;
+let pauseOrigin=0,pausedFromBackground=false;
 function pause(reason,fromNative=false){
  if(paused)return;
  if(picker.open)picker.close();
  paused=true;pauseOrigin=api.elapsed();
  if(!fromNative)api.pause(reason);
+ pausedFromBackground=fromNative;
+ showPause();
+}
+function showPause(){
  sheet('pause','<div class="q-line"><h1>已暂停</h1><strong id="qBreak">0:00</strong></div>'+
- '<div class="q-info">'+(fromNative?'你已回到应用。离开时已停止采集。':'可以向主试提问，或先休息一下。')+(av?'现在仍在录制应用画面和现场声音。':'当前仅记录操作。')+'这段时间会从任务用时中扣除。</div>'+
+ '<div class="q-info">'+(pausedFromBackground?'已返回应用。':'可以向主试提问，或先休息一下。')+(av?(pausedFromBackground?'离开期间已暂停录制，现在已恢复录屏和录音。':'暂停期间仍会录屏和录音。'):'当前仅记录操作。')+'这段时间会从任务用时中扣除。</div>'+
  '<label>这次是否得到帮助？<select id="qHelp"><option value="" disabled selected>请选择</option><option>未获帮助</option><option>仅重述任务</option><option>技术协助</option><option>操作提示</option><option>未确认</option></select></label><div id="qHelpError" class="q-error" role="alert"></div>'+
  '<p class="q-small">只是休息，请选「未获帮助」。不便回答时可选「未确认」。</p>'+input('qHelpText','选填，记录问题或主试的提示原话')+main('resume','继续测试')+b('exit','退出测试','q-red'));
 }
@@ -999,7 +1003,7 @@ function action(a){
   case 'discard':stop('删除');break;
   case 'exit':askExit();break;
   case 'return':
-   if(paused){const origin=pauseOrigin;paused=false;pause('主动暂停',true);pauseOrigin=origin;
+   if(paused){showPause();
     if(priorHelp){$('qHelp').value=priorHelp[0];$('qHelpText').value=priorHelp[1];priorHelp=null}}
    else{sheet();pendingSuccess()}break;
   case 'retry':case 'erase':screen('saving','<h1>正在处理记录…</h1>');api.retry(a==='erase');break;
@@ -1110,7 +1114,7 @@ function updatePickers(){
   const caption=field.parentElement.firstChild.textContent.trim();
   const button=document.createElement('button');
   button.className='q-choose';button.type='button';button.setAttribute('aria-haspopup','dialog');
-  button.textContent=field.type==='time'?field.value:field.selectedOptions[0]?.text||'请选择';
+  button.textContent=(field.type==='time'?field.value:field.selectedOptions[0]?.text)||'请选择';
   button.setAttribute('aria-label',caption+'，'+button.textContent);
   button.onclick=e=>{e.preventDefault();openPicker(field,button,caption)};
   field.hidden=true;field.style.display='none';

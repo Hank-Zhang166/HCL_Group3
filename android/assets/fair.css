@@ -137,6 +137,9 @@
 #market .gf-offer-top,#market .gf-offer-top strong{display:flex;align-items:center;gap:4px}
 #market .gf-offer-top{color:#8c4839;font-size:12px}
 #market .gf-offer-top strong{font-size:14px;margin-right:auto;color:#82382c}
+#market .gf-more-items{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;border-top:1px solid #e8cdbf;padding-top:8px;font-size:13px;color:#703b2c;font-weight:600}
+#market .gf-more-items b{display:inline-flex;align-items:center;gap:3px;border-radius:11px;background:#833e2e;color:white;padding:8px 10px}
+#market .gf-add-more{color:#78357a;background:#f5eaf7;border:1px solid #ecdaf0;font-size:14px}
 #market .gf-offer-price b{color:#ac3221;font-size:17px}
 #market .gf-offer-price em{background:#ffdcc5;font-size:12px}
 #market .gf-empty{display:grid;gap:12px;border-radius:16px;background:white;padding:22px 12px;justify-items:center;color:#745575;text-align:center}
