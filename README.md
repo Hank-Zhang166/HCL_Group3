@@ -15,7 +15,7 @@
 
 ## 在手机上体验
 
-1. 在 Android 10 及以上设备安装 `TsingRelay.apk`，打开「清闲易刻课程版」。从 5.0.0 起，课程版使用独立签名和包名，可与 [4.4.0](https://github.com/Hank-Zhang166/TsingRelay/releases/tag/v4.4.0) 并存。请保留有测试记录的旧版。新旧两版的数据不会自动同步。
+1. 在 Android 10 及以上设备安装 `TsingRelay.apk`，打开「清闲易刻课程版」。从 [5.0.0](https://github.com/Hank-Zhang166/TsingRelay/releases/tag/v5.0.0) 起，课程版使用独立签名和包名，可与 [4.4.0](https://github.com/Hank-Zhang166/TsingRelay/releases/tag/v4.4.0) 并存。请保留有测试记录的旧版。新旧两版的数据不会自动同步。
 2. 直接浏览集市，或在首页右上角进入「用户测试」。可以仅记录操作。只有画面与声音均获授权时才生成 MP4，建议预留至少 1.3 GB 空间。
 3. 测试从最多 60 秒的自由探索开始，包含 3 道教学和两轮各 4 道正式题，最后填写问卷与反馈。预计用时 25–28 分钟。第 26 分钟进入问卷，第 30 分钟自动保存，主动暂停和后台时间另计。
 
