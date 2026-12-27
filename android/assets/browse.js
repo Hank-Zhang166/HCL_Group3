@@ -169,8 +169,8 @@
       }).join('');
       body='<div class="br-branches">'+preset+'</div>';
       if(mode==='max'){
-        body+='<div class="br-budget"><label for="br-max">自定上限</label><input id="br-max" type="number" inputmode="decimal" min="0.01" max="999999" step="0.01" placeholder="元" value="'+esc(drawers.get(f)?.draft??(Number(f.max)||''))+'">'+button('apply','确定','br-apply')+'</div>';
-        if(drawers.get(f)?.invalid)body+='<div role="alert" class="br-invalid">请输入 0.01 至 999999 元之间的金额，最多两位小数。</div>';
+        body+='<div class="br-budget"><label for="br-max">自定上限</label><input id="br-max" '+(drawers.get(f)?.invalid?'aria-invalid="true" aria-describedby="br-error" ':'')+'type="number" inputmode="decimal" min="0.01" max="999999" step="0.01" placeholder="元" value="'+esc(drawers.get(f)?.draft??(Number(f.max)||''))+'">'+button('apply','确定','br-apply')+'</div>';
+        if(drawers.get(f)?.invalid)body+='<div role="alert" id="br-error" class="br-invalid">请输入 0.01 至 999999 元之间的金额，最多两位小数。</div>';
       }
     }
     const hits=mode==='index'||current.length?'':'<small aria-live="polite">'+total+' 件</small>';
@@ -222,7 +222,7 @@
     // Presets apply immediately. Only a panel toggle or category navigation
     // closes the open picker. Replacing an invalid budget clears its error.
     if(['go','open','close'].includes(action))drawers.delete(f);
-    else if(prev==='max' && ['max','apply','remove','clear'].includes(action))drawers.set(f,{mode:prev});
+    else if(prev==='max' && (['max','apply','clear'].includes(action)||(action==='remove' && v==='max')))drawers.set(f,{mode:prev});
     if(typeof document!=='undefined' && (action==='go' || (action==='open' && prev!==v))){
       requestAnimationFrame(()=>{
         const panel=document.querySelector('#mk-view .br-browser');
@@ -274,11 +274,19 @@
     }
     return '';
   }
+  function editBudget(f,input){
+    // Keep the unsubmitted amount through re-renders, e.g. a change of condition.
+    drawers.set(f,{mode:'max',draft:input.value});
+    if(!input.hasAttribute('aria-invalid'))return;
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+    document.getElementById('br-error')?.remove();
+  }
   if(typeof document!=='undefined')document.addEventListener('keydown',e=>{
     if(e.target.id==='br-max'&&e.key==='Enter'){
       e.preventDefault();
       e.target.parentElement.querySelector('.br-apply')?.click();
     }
   });
-  window.campusBrowse={init,panel,match,act,pathFor};
+  window.campusBrowse={init,panel,match,act,pathFor,editBudget};
 })();

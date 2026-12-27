@@ -23,19 +23,19 @@ async function assess(browser,bit){
  p.setDefaultTimeout(4500);
  const wait=ms=>p.waitForTimeout(ms);
  const find=a=>a.startsWith('@')?'[data-q="'+a.slice(1)+'"]':/^[#\.\[]/.test(a)?a:'[data-mk="'+a+'"]';
+ // Exercise the controls a participant can actually reach, including the in-app pickers.
  const click=async a=>{
-   const sel=find(a);
-   await p.waitForFunction(sel=>[...document.querySelectorAll(sel)].some(e=>e.getClientRects().length&&!e.disabled),sel);
-   await p.evaluate(sel=>{const e=[...document.querySelectorAll(sel)].find(e=>e.getClientRects().length&&!e.disabled);
-     e.scrollIntoView({block:'center',behavior:'instant'});e.click()},sel);
-   await wait(55)
+   await p.locator(find(a)).filter({visible:true}).first().tap();
+   await wait(55);
  };
  const type=async(id,v)=>{
-   await p.evaluate(([id,v])=>{
-    const e=document.querySelector(id==='__max'?'#br-max':'#mk-'+id);if(!e)throw Error('missing field '+id);
-    e.value=v;if(e.value!==v)throw Error('invalid field '+id+' = '+v);
-    e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));
-   },[id,v]);await wait(70);
+   const el=p.locator(id==='__max'?'#br-max':'#mk-'+id);
+   if(await el.evaluate(e=>e.tagName==='SELECT')){
+     const option=await el.evaluate((field,value)=>[...field.options].find(o=>o.value===value).text,v);
+     await el.locator('..').locator('.q-choose').tap();
+     await p.locator('#qOptions').getByRole('button',{name:option,exact:true}).tap();
+   }else await el.fill(v);
+   await wait(70);
  };
  const actions=async(...args)=>{for(const a of args){if(Array.isArray(a))await type(...a);else if(typeof a==='number')await wait(a);else await click(a)}};
  const logs=()=>p.evaluate(()=>testLog);
@@ -55,7 +55,16 @@ async function assess(browser,bit){
      assert.equal(judged.grade,!incomplete?'A':[4,6,10].includes(k)?'B':'C');
      assert.equal(await p.locator('#qCover').getByText(/提交未达标|判据|任务成功|你做错了/).count(),0);
    }
+   if(k===1||k===4){
+     await click('@next');
+     assert.ok(await p.locator('.q-range:not(.q-sure)[aria-invalid=true]+.q-line+#qError').isVisible());
+   }
    await click('@score6');
+   if(k===4){
+     assert.ok(await p.locator('#qError').isHidden());
+     await click('@next');
+     assert.ok(await p.locator('.q-sure[aria-invalid=true]+.q-line+#qError').isVisible());
+   }
    if(formal)await click('@sure4');
    await click('@next');
    console.log('OK',bit,k);
@@ -69,7 +78,7 @@ async function assess(browser,bit){
    assert.equal(await p.evaluate(()=>marketSnapshot().page),k===11?'inbox':k===8?'detail':'home');
    if(k===4){
     await actions('browse:go/运动','browse:go/运动/装备','browse:go/运动/装备/球拍','browse:go/运动/装备/球拍/网球拍','browse:open/max','browse:max/100','browse:open/dist','browse:dist/500');
-    await actions('browse:open/max',['__max','120'],'browse:apply','detail:sport-7-2',...(incomplete?[]:['trust']),'meet','time:19:00','book',1820);
+    await actions('browse:open/max',['__max','120'],'browse:apply','browse:close','detail:sport-7-2',...(incomplete?[]:['trust']),'meet','time:19:00','book',1820);
     await actions('meet','time:19:30','book',1820);
    }else if(k===5){
     await actions('publish','sampleData',['description',incomplete?'内页整洁，可当面核对。':'封面有折角，内页整洁，可当面核对。'],['price','21'],'preview','confirmPublish');
@@ -195,6 +204,7 @@ async function checkDeadlines(b){
 }
 (async()=>{const b=await chromium.launch({channel:'msedge',headless:true});try{
  const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);
+ await require('./feedback.cjs')(b,target,bridge);
  await require('./navigation.cjs')(b,target);
  await require('./feed.cjs')(b,target);
  await require('./market-flows.cjs')(b,target);

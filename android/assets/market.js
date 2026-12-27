@@ -1045,8 +1045,8 @@
     const point = val('point'),
       time = val('time'),
       day = val('day');
-    if(!point)return warn(mode==='自提'?'请先选择一个自取柜，再预约。':'请填写面交地点，例如第一食堂南门。');
-    if(mode==='面交'&&!time)return warn('请点「面交时间」，滚动选择小时和分钟，再点确认。');
+    if(!point)return mode==='自提'?warn('请选择一个自取柜。','.st-choice-list'):warn('请填写面交地点。','#mk-point');
+    if(mode==='面交'&&!time)return warn('请选择面交时间。','#mk-time');
     if (mode==='面交') {
       const slots=meetingSlots();
       if (slots) {
@@ -1055,7 +1055,7 @@
           render();
           const next=slots.options.find(s=>s.label===day)||slots.options[0];
           return warn('所选时间已过或超出撤摊时间。'+(next?
-            '请重新确认，'+next.label+'可约 '+next.min+'–'+next.max+'。':'没有可用的面交时段。'));
+            next.label+'可约 '+next.min+'–'+next.max+'。':'没有可用的面交时段。'),'#mk-time');
         }
       }
     }
@@ -1162,8 +1162,8 @@
       cat: wishForm.cat, grade: !!wishForm.grade,path:wishForm.path||[],
       paused: false,
     };
-    if(!norm(w.name))return warn(task===3?'「想买什么」还没填，请输入「羽毛球拍」。':'请在「想买什么」里填写商品名，例如台灯。');
-    if(!Number.isFinite(w.max)||w.max<0.01||w.max>999999)return warn(task===3?'请在预算栏填 35，表示最多愿意出 35 元。':val('budget')?'请将预算改为 0.01 至 999999 元之间的数字。':'请填入你最多愿意支付的金额，例如 35。');
+    if(!norm(w.name))return warn(task===3?'「想买什么」还没填，请输入「羽毛球拍」。':'请填写商品名。','#mk-keyword');
+    if(!Number.isFinite(w.max)||w.max<0.01||w.max>999999)return warn(task===3?'请在预算栏填 35，表示最多愿意出 35 元。':val('budget')?'预算应在 0.01 至 999999 元之间。':'请填写预算。','#mk-budget');
     w.until = Date.now() + w.days * 86400000;
     w.seen = [];
     if (w.notify) db.profile.alerts = true;
@@ -1467,13 +1467,13 @@
     return `${section(`${toggle('alerts', '新货提醒', p.alerts, '在应用内展示提醒，关闭后仍保留搜索条件。')}${toggle('display', '公开显示昵称', p.display, '关闭后，商品页使用「匿名同学」。')}${toggle('visible', '展示居住区', p.visible, '在个人主页和摊位展示居住区。')}${main('saveSettings', '保存设置')}`)}${muted('设置和收藏保存在本机。测试模式使用独立样例数据。')}`;
   }
   function validDraft(d, preview = false) {
-    if (d.img == null && !d.photo && !d.media) return '请先添加商品图片，可以使用示例图。';
-    if (!d.name.trim()) return '请输入商品名称。';
-    if (preview && !d.desc.trim()) return '请补充商品描述。';
-    if(preview&&d.event)return fair.validate(d)||'';
+    if (d.img == null && !d.photo && !d.media) return {target:'.m-upload',message:'请添加一张商品图片。'};
+    if (!d.name.trim()) return {target:'#mk-name',message:'请填写商品名称。'};
+    if (preview && !d.desc.trim()) return {target:'#mk-description',message:'请补充商品描述。'};
+    if (preview && d.event) return fair.validate(d);
     if (preview && (!(Number(d.price) >= 0.01) || Number(d.price) > 999999))
-      return task===2?'请在普通售价栏输入 26，表示售价为 26 元。':'请在普通售价栏填写价格，可填 0.01 至 999999 元。';
-    return '';
+      return {target:'#mk-price',message:task===2?'请填写 26 元。':d.price?'售价应在 0.01 至 999999 元之间。':'请填写售价。'};
+    return null;
   }
   function saveFields() {
     const d = currentDraft();
@@ -1516,7 +1516,7 @@
     saveFields();
     const d = currentDraft(),
       reason = validDraft(d);
-    if (reason) return warn(reason);
+    if (reason) return warn(reason.message,reason.target);
     if (d.desc || d.price || d.usedAI)
       d.history.unshift({
         name: d.name,
@@ -1542,7 +1542,7 @@
       why = validDraft(d, true);
     if (why) {
       window.marketBack();
-      return warn(why);
+      return warn(why.message,why.target);
     }
     if(task===5&&!db.publishFailed&&(d.media==='text-48'||d.name.includes('数据结构'))){
       db.publishFailed=true;
@@ -1578,7 +1578,8 @@
       db.listings=previousListings;
       if (d.id) db.edits[d.id]=d;
       else db.draft=d;
-      return warn('未能保存商品。内容仍在当前页面，请返回修改图片或清理存储空间后重试。');
+      clearToast();
+      return warn('未能保存商品。草稿还在，请缩小图片或清理存储空间后重试。','[data-mk="confirmPublish"]');
     }
     track(
       '确认发布',
@@ -1749,13 +1750,59 @@
     window.marketFeed.bind();
     syncFilterAction();
   }
-  function warn(text) {
-    const e = by('error');
-    e.className = 'm-warn';
-    e.hidden = false;
-    e.textContent = text;
-    if(!task||task>3)e.scrollIntoView({ block: 'center' });
-    track('表单纠错', text);
+  // Keep one error next to the first invalid control. Unrelated edits leave it alone.
+  function clearFieldError(changed){
+    const note=by('error');
+    if(!note || note.hidden)return;
+    if(changed && (!note.dataset.clearOn || !changed.closest(note.dataset.clearOn)))return;
+    for(const control of view.querySelectorAll('[aria-describedby="mk-error"]')){
+      control.removeAttribute('aria-invalid');
+      control.removeAttribute('aria-describedby');
+    }
+    note.hidden=true;
+    note.textContent='';
+  }
+  window.marketClearError=clearFieldError;
+  function warn(text,selector){
+    clearFieldError();
+    const note=by('error');
+    const field=selector && view.querySelector(selector);
+    // Side-by-side inputs need a full-width line below the pair.
+    const anchor=field?.closest('.m-both,.x-composer') || field?.closest('label') || field;
+    if(anchor)anchor.after(note);
+    else view.querySelector('main').append(note);
+    note.className='m-warn';
+    note.dataset.clearOn=({
+      '#mk-fair-price':'#mk-fair-price,#mk-price,#mk-fair-show,#mk-event',
+      '#mk-fair-day':'#mk-fair-day,#mk-event',
+      '#mk-time':'#mk-time,#mk-day',
+      '.st-choice-list':'#mk-point'
+    })[selector] || selector || '';
+    note.hidden=false;
+    note.textContent=text;
+    if(field){
+      field.setAttribute('aria-describedby',note.id);
+      if(!field.matches('button'))field.setAttribute('aria-invalid','true');
+    }
+    // Read geometry after the custom time picker and the study header are in place.
+    requestAnimationFrame(()=>{
+      if(!note.isConnected || note.hidden || note.textContent!==text || !note.getClientRects().length)return;
+      const control=field?.hidden?field.parentElement.querySelector('.q-choose'):field;
+      if(control && control!==field){
+        control.setAttribute('aria-invalid','true');
+        control.setAttribute('aria-describedby',note.id);
+      }
+      const top=Math.max(0,document.getElementById('qBar')?.getBoundingClientRect().bottom||0,
+        view.querySelector('.m-header')?.getBoundingClientRect().bottom||0)+12;
+      const bottom=Math.min(window.visualViewport?.height||innerHeight,
+        dock.firstElementChild?.getBoundingClientRect().top||innerHeight)-12;
+      const rect=note.getBoundingClientRect();
+      const context=control?.closest('.m-field')||control;
+      const start=Math.max(context?.getBoundingClientRect().top??rect.top,rect.bottom-(bottom-top));
+      const delta=start<top?start-top:rect.bottom>bottom?rect.bottom-bottom:0;
+      if(delta)window.scrollBy({top:delta,behavior:window.marketMotion.scrollBehavior()});
+    });
+    track('表单纠错',text);
   }
 
   function rememberUndo(fields) {
@@ -1821,7 +1868,7 @@
       case 'fileReport':{
         if(a==='fileReport'){
           const choice=view.querySelector('[name=ncReason]:checked');
-          if(!choice)return warn('请点选最符合实际情况的一项举报原因，再提交。');
+          if(!choice)return warn('请选择举报原因。','.nc-reasons');
           const r={id:'SX'+key().slice(-6).toUpperCase(),seller:p.seller,name:p.name,pid,when:Date.now(),reason:nc.reasons[Number(choice.value)],note:document.getElementById('nc-note').value.trim(),state:'已登记 · 模拟'};
           db.reports.unshift(r);
           track('提交举报',pid+'｜'+r.reason);
@@ -2036,7 +2083,7 @@
       case 'phraseChat':
       case 'send': {
         const text = a==='phraseChat'?id:val('msg');
-        if (!text) return warn('还没有消息内容。请在输入框里写一句话，或选择常用问句。');
+        if (!text) return warn('请先输入消息。','#mk-msg');
         const records = (db.messages[pid] ??= []);
         records.push({ mine: true, text, at:Date.now() });
         if (!save()) { records.pop(); return; }
@@ -2082,7 +2129,7 @@
         }
         return;
       case 'checkCode':
-        if (val('code') !== '4268') return warn('交接码不匹配，请与买家重新核对。');
+        if (val('code') !== '4268') return warn('交接码不对，请和买家核对。','#mk-code');
       case 'complete':
         if (order()?.stage === 'ready') {
           setTicket(pid,order(),{stage:'done',completedAt:Date.now()});
@@ -2107,6 +2154,7 @@
         return;
       case 'keyword':
         by('keyword').value = id;
+        clearFieldError(by('keyword'));
         wishForm.name = id;
         refreshWish();
         track('选择求购关键词', id);
@@ -2120,6 +2168,7 @@
             id +
             '。';
         saveFields();
+        clearFieldError(area);
         track('添加商品描述', id);
         return;
       }
@@ -2190,7 +2239,7 @@
       case 'preview': {
         saveFields();
         const msg = validDraft(d, true);
-        if (msg) return warn(msg);
+        if (msg) return warn(msg.message,msg.target);
         return go('preview');
       }
       case 'restore': {
@@ -2227,8 +2276,8 @@
         toast('商品已下架 · 撤销','undo');
         return;
       case 'saveProfile':
-        if (!val('nickname'))return warn('请为自己取一个昵称，例如小满。');
-        if (!val('stall'))return warn('请填写展示给买家的摊位名称，例如小满的摊位。');
+        if (!val('nickname'))return warn('请填写昵称。','#mk-nickname');
+        if (!val('stall'))return warn('请填写摊位名称。','#mk-stall');
         Object.assign(db.profile, {
           name: val('nickname'),
           stall: val('stall'),
@@ -2264,7 +2313,8 @@
     activate(action);
   });
   root.addEventListener('input', (e) => {
-    if (by('error')) by('error').hidden = true;
+    clearFieldError(e.target);
+    if(e.target.id==='br-max')browse.editBudget(filter,e.target);
     if (page==='chat' && e.target.id==='mk-msg') {
       const text=e.target.value;
       if (text.trim()) chatDrafts.set(pid,{text,at:Date.now()});
@@ -2350,7 +2400,8 @@
       save();
       if (['publish','edit'].includes(page) && draft === currentDraft()) render();
     } catch {
-      warn('图片无法读取，请换一张图片或使用示例图。');
+      if(['publish','edit'].includes(page) && draft===currentDraft() && !task)
+        warn('图片无法读取，请换一张图片或使用示例图。','.m-upload');
     }
   });
   root.addEventListener('keydown', (e) => {
