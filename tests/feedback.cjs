@@ -107,6 +107,7 @@ module.exports = async function checkFeedback(browser,target,bridge){
       assert.equal(await p.locator('[data-q=start]').innerText(),screen&&audio?'开启录屏录音并开始':'开始测试');
       await study('start');
       const config=await p.evaluate(()=>testLog.find(x=>x[0]==='config')[1]);
+      assert.equal(config.version,require('../package.json').version);
       assert.deepEqual([config.consent,config.screen,config.audio,config.batch],[true,screen,audio,pilot?'预测试':'正式测试']);
       assert.equal(await p.isVisible('#qNudges'),screen&&audio);
       if(!screen&&!audio){

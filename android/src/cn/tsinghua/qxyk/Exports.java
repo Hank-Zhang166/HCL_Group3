@@ -23,7 +23,7 @@ final class Exports {
         }catch(Exception e){return false;}
         finally{try{r.release();}catch(Exception ignored){}}
     }
-    int total, skipped;
+    int total;
     ArrayList<Uri> publish(File folder)throws Exception{
         String code=folder.getName();
         File video=new File(folder,code+".mp4");
@@ -36,7 +36,7 @@ final class Exports {
             ready.put(MediaStore.MediaColumns.IS_PENDING,0);
             for(Uri uri:saved)if(resolver.update(uri,ready,null,null)!=1)throw new IOException("未完成写入");
             archive.refresh(folder,include,null);
-            total=archive.count; skipped=archive.skipped;
+            total=archive.count;
         }catch(Exception e){
             for(Uri uri:saved)try{resolver.delete(uri,null,null);}catch(Exception ignored){}
             throw e;
@@ -49,7 +49,7 @@ final class Exports {
         ContentValues v=new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME,file.getName());
         v.put(MediaStore.MediaColumns.MIME_TYPE,mime);
-        v.put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/清闲易刻/"+code+"/");
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH,ResearchArchive.BASE+code+"/");
         v.put(MediaStore.MediaColumns.IS_PENDING,1);
         Uri uri=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,v);
         if(uri==null)throw new IOException("无法访问下载目录");

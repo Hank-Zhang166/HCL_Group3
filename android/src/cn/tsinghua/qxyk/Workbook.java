@@ -32,14 +32,6 @@ final class Workbook {
         events.add(source);
     }
     int count(){return codes.size();}
-    boolean importLegacy(File xlsx)throws IOException{
-        Legacy43 old=new Legacy43(xlsx);
-        if(codes.contains(old.code))return false;
-        List<List<Object[]>> data=blank();
-        old.details(data);
-        commit(old.code,data,old::events);
-        return true;
-    }
     boolean append(File journal,boolean validMP4)throws IOException{
         try(BufferedReader input=Files.newBufferedReader(journal.toPath(),StandardCharsets.UTF_8)){
             Session s=new Session(new JSONObject(input.readLine()),validMP4);
@@ -168,7 +160,7 @@ final class Workbook {
             if(!code.matches("Q[A-F0-9]{10}"))throw new IOException("匿名编号异常");
             batch=meta.optString("batch","未分批");
             version=meta.optString("version","");
-            if(!version.startsWith("4.4."))throw new IOException("日志与当前题本不匹配");
+            if(!version.startsWith(ResearchArchive.SERIES+"."))throw new IOException("日志与当前题本不匹配");
             variant=meta.optString("variant","X");
             for(int i=0;i<tasks.length;i++)tasks[i]=new Task();
         }

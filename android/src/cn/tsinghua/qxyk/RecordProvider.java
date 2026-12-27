@@ -9,7 +9,7 @@ import java.io.*;
 
 /** Non-exported, read-only, grant access only to one explicitly shared submission. */
 public final class RecordProvider extends ContentProvider {
-    static final String AUTHORITY="cn.tsinghua.qxyk.record";
+    static final String AUTHORITY="cn.tsinghua.qxyk.course.record";
     static Uri uri(String id){return Uri.parse("content://"+AUTHORITY+"/"+id+".json");}
     static File packet(Context c,String code){return new File(c.getCacheDir(),code+".json");}
     private File resolve(Uri uri){
