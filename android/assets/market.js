@@ -257,7 +257,7 @@
     page = 'home',
     pid = 'lamp',
     filter = freshFilter(),
-    noticeTimer, expiryTimer, inboxSections,
+    noticeTimer, expiryTimer, inboxTab,
     success = false,
     context = 0;
   let wishForm, appointment, review, editingWish;
@@ -335,6 +335,7 @@
     wishes: '帮我找',
     wish: '设置新货提醒',
     inbox: '消息与约定',
+    orderHistory: '历史约定',
     profile: '我的摊位',
     account: '账号资料',
     settings: '通知与隐私',
@@ -385,6 +386,7 @@
       render();
       if(panels)window.campusStation.restorePanels(view,panels);
       if (scroll != null) window.scrollTo(0, scroll);
+      window.marketFeed.sync();
       if (relatedScroll) view.querySelector('.x-related')?.scrollTo(relatedScroll, 0);
     };
     // Preserve the study's timing, checkpoints and in-page updates.
@@ -403,11 +405,10 @@
   }
   function showStall(previous) {
     const current = db.fairFilters?.focus;
-    if (previous === current) return current ? render() : window.marketMotion.refresh(render);
+    if (previous === current) return current ? render() : window.marketMotion.refresh(()=>window.marketFeed.refine(render));
     showPage(page, pid, current ? 'forward' : 'back');
   }
   function go(next, id = pid, replace = false) {
-    if (next === 'inbox') inboxSections = null;
     if (next === 'home' && page !== 'home') filter = freshFilter();
     if (tabs.includes(next)) {
       stack = [];
@@ -428,6 +429,7 @@
     if(by('reset-demo').open){by('reset-demo').close();return true}
     const stall = db.fairFilters?.focus;
     if(page==='graduation'&&fair.back(db)){showStall(stall);track('返回','毕业集市');return true;}
+    if(page==='home' && view.querySelector('.br-drawer')){activate('browse:close');return true}
     const state = stack.pop();
     if (page === 'home' && !state) return false;
     if (!state) {
@@ -468,14 +470,14 @@
     appointment = wishForm = review = undefined;
     editingWish = null;
     prepareAlerts();
-    page='home'; stack=[];
+    page='home'; stack=[];inboxTab=null;
     window.scrollTo(0,0);
     go(task===11?'inbox':task===8?'detail':'home',task===8?'cup':'lamp');
     if(task)track('起点',(page==='home'?'首页':titles[page])+(task===8?' · '+get().name:''));
     if (!task) resumeMarket();
   };
   window.marketSnapshot = () => ({
-    page, pid, db, filter, appointment, wishForm, review, stack, editingWish,
+    page, pid, db, filter, appointment, wishForm, review, stack, editingWish, inboxTab,
     scroll: window.scrollY, foundBook, foundSingle, limit, task, selectedName:get().name,
   });
   window.marketRestore = (source) => {
@@ -488,7 +490,7 @@
     success = false;
     undoAction = null;
     ({ page, pid, db, filter, appointment, wishForm, review, stack, editingWish,
-        foundBook, foundSingle, limit } = saved);
+        foundBook, foundSingle, limit, inboxTab } = saved);
     render();
     window.scrollTo(0, saved.scroll || 0);
     track('页面', titles[page]);
@@ -541,7 +543,7 @@
     const on = db.fav.includes(p.id);
     return btn(
       'favorite:' + p.id,
-      icon('star', compact ? 19 : 23, on),
+      icon('star', compact ? 18 : 23, on),
       `${compact ? 'm-fav' : 'm-round'} ${on ? 'm-faved' : ''}`,
       `aria-label="${on ? '取消收藏' : '收藏'}${esc(p.name)}" aria-pressed="${on}"`,
     );
@@ -563,7 +565,7 @@
         'm-empty',
       );
     return `<div class="m-grid">${items.slice(0,limit).map(p=>productTile(p,event)).join('')}</div>
-      ${items.length>limit ? btn('more','加载更多 · 还有 '+(items.length-limit)+' 件','x-more') : ''}`;
+      ${items.length>limit ? btn('more','加载更多 · 还有 '+(items.length-limit)+' 件','x-more') : ['home','search'].includes(page)?'<div class="feed-end">已显示全部 '+items.length+' 件商品</div>':''}`;
   }
   function isTarget(p) {
     return p.id==='book'||p.id==='single';
@@ -581,7 +583,9 @@
     if (!words.every(word=>index.includes(word))) return -1;
     return title===words.join('')?6:words.every(word=>title.includes(word))?3:1;
   }
-  function results(criteria=filter,stock=all()) {
+  // Keep the home list and the numbers in its category picker in sync.
+  const browseStock=()=>all().filter(p=>page!=='home'||!p.own);
+  function results(criteria=filter,stock=browseStock()) {
     const searching=page==='search' && !!norm(criteria.q);
     const ranks=new Map();
     const items=stock.filter(p=>{
@@ -606,7 +610,7 @@
     String(x)
       .toLowerCase()
       .replace(/[\s·，。()（）《》、\-]/g, '');
-  const catTabs = () => browse.panel(filter,all().filter(p=>!isTarget(p)||page==='search'&&norm(filter.q)),page);
+  const catTabs = () => browse.panel(filter,browseStock().filter(p=>!isTarget(p)||page==='search'&&norm(filter.q)),page);
   const sales = () => [
     db.listings.filter((p) => !p.hidden && db.orders[p.id]?.stage !== 'done').length,
     24 + db.listings.filter((p) => db.orders[p.id]?.stage === 'done').length,
@@ -626,24 +630,23 @@
     const [a,b]=({favorites:['#ff97a3','#d73b67'],clock:['#69ccb0','#147568'],store:['#ffb955','#d26927']})[mark];
     return `<svg viewBox="0 0 48 48" width="39" height="39" aria-hidden="true"><defs><linearGradient id="gem-${mark}" x2="0.3" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>${paths[mark]}</svg>`;
   }
-  function shortcuts(unread) {
+  function shortcuts() {
     const pending = activeTickets();
     const pickups = pending.filter(([,o])=>o.mode==='自提' && o.stage==='ready');
-    const pickup = pickups.some(([id])=>unread.orders.has(id));
     const actions = [
       ['station','box','自取柜','violet'],
       ['favorites','favorites','收藏夹','coral'],
       ['recent','clock','浏览足迹','sage'],
       ['graduation','store','毕业集市','amber']
     ];
-    return `<div class="x-actions">${actions.map(([to,mark,title,tone])=>btn(to,`<span class="x-gem ${tone}">${quickIcon(mark)}${mark==="box"&&pickup?'<i class="x-occupied" role="img" aria-label="有新的取件码"></i>':""}</span>${title}`,'x-tool')).join('')}</div>
+    return `<div class="x-actions">${actions.map(([to,mark,title,tone])=>btn(to,`<span class="x-gem ${tone}">${quickIcon(mark)}${mark==="box"&&pickups.length?'<i class="x-occupied" role="img" aria-label="有待取件"></i>':""}</span>${title}`,'x-tool')).join('')}</div>
     ${pending.length?link('inboxAt:orders','clock','有 '+pending.length+' 笔约定进行中',pickups.length?pickups.length+' 件待取 · 查看约定':'查看最新进度'):''}`;
   }
-  function home(unread) {
+  function home() {
     const [active, sold] = sales();
     return `${btn('search', `${icon('search', 21)}搜商品、摊主或地点<span class="m-end">搜索</span>`, 'm-search')}
     ${btn('inventory',`<span class="x-owner">我的摊位 ${icon('next',15)}</span><span class="x-tallies"><span><b>${active}</b>在售</span><span><b>${sold}</b>已售</span></span><span class="x-spark"></span>`,'x-fair')}
-    <div id="mk-shortcuts">${shortcuts(unread)}</div>
+    <div id="mk-shortcuts">${shortcuts()}</div>
     ${catTabs()}${grid(results())}
     ${muted('校内认证只核验身份。商品与交易均为模拟。')}`;
   }
@@ -661,8 +664,8 @@
     return {...filter,...changes[key]};
   }
   function relaxSuggestion() {
-    if (page==='search') {
-      const stock=all();
+    if (page==='search'||page==='home') {
+      const stock=browseStock();
       const options=[['max','价格',filter.max],['dist','距离',filter.dist<3000],
         ['grade','成色',filter.grade],['cat','分类',filter.cat!=='全部']];
       for (const [key,label,active] of options) {
@@ -703,11 +706,12 @@
     limit = 20;
     window.marketMotion.refresh(() => { by('results').innerHTML = resultArea(); }, typing);
   }
-  function applyFilters() {
+  function applyFilters(stay=true) {
     limit = 20;
-    window.marketMotion.refresh(render);
+    window.marketMotion.refresh(stay?()=>window.marketFeed.refine(render):render);
   }
   function searchHeader() {
+    const expanded=!filter.folded;
     const sorts=['综合','价格最低','距离最近'].map(s=>btn('sort:'+s,s,
       'x-sort'+(filter.sort===s?' m-picked':''),'aria-pressed="'+(filter.sort===s)+'"')).join('');
     return `<header class="m-header x-search-head" aria-label="逛集市">
@@ -715,7 +719,7 @@
         <form id="x-find" class="m-search" role="search">${icon('search',19)}<input id="mk-query" type="search" maxlength="48" value="${esc(filter.rawQuery ?? filter.q)}" placeholder="搜商品、摊主或地点" aria-label="商品搜索" enterkeyhint="search">${btn('submitQuery','搜索','x-go-search')}</form>
       </div>
       <div class="x-sorts" role="group" aria-label="排序与筛选">${sorts}
-        ${btn('topFilters',icon('tune',16)+'<span>调整筛选</span>','x-adjust','aria-controls="mk-filters"')}
+        ${btn('topFilters',icon('tune',16)+'<span>'+(expanded?'收起筛选':'调整筛选')+'</span>','x-adjust','aria-controls="mk-filters" aria-expanded="'+expanded+'"')}
       </div>
     </header>`;
   }
@@ -736,12 +740,22 @@
   function syncFilterAction() {
     if (page!=='search') return;
     const control=view.querySelector('.x-adjust');
-    const visible=!filter.folded && scrollY<48;
+    const panel=by('filters');
+    const header=control.closest('header');
+    const headerBottom=getComputedStyle(header).position==='sticky'?
+      header.offsetHeight+(parseFloat(getComputedStyle(header).top)||0):Math.max(0,header.getBoundingClientRect().bottom);
+    const remaining=panel.getBoundingClientRect().bottom-headerBottom;
+    // Ignore small shifts caused by scroll anchoring, the IME, or a resizing category tree.
+    const expanded=control.getAttribute('aria-expanded')==='true';
+    const visible=!filter.folded && (scrollY<=0 || panel.matches(':focus-within') || remaining>(expanded?0:36));
     if (control.getAttribute('aria-expanded')===String(visible)) return;
     control.setAttribute('aria-expanded',visible);
     control.querySelector('span').textContent=visible?'收起筛选':'调整筛选';
   }
   window.addEventListener('scroll',syncFilterAction,{passive:true});
+  window.addEventListener('resize',syncFilterAction);
+  view.addEventListener('focusin',syncFilterAction);
+  view.addEventListener('focusout',()=>{if(page==='search')requestAnimationFrame(syncFilterAction)});
   function setFiltersFolded(folded) {
     by('query').blur();
     filter.folded=folded;
@@ -916,13 +930,16 @@
     if (o.stage === 'change') return '摊主申请改为今天 19:30';
     if (o.stage === 'canceled') return '已取消';
     if (o.stage === 'done') return '已完成';
-    return o.mode === '面交'
-      ? o.stage === 'pending'
-        ? '待确认'
-        : '待交接'
-      : o.stage === 'pending'
-        ? '待存件'
-        : '待取件';
+    if(o.stage==='pending')return o.acceptedAt?'待存件':'待确认';
+    return o.mode==='面交'?'待交接':'待取件';
+  }
+  function pendingNotice(p,o){
+    if(o.stage!=='pending')return '';
+    const title=o.acceptedAt?'摊主正在存件':'等待摊主确认';
+    const note=o.acceptedAt?'摊主已接单，存好后就能看到取件码。':
+      '已向'+esc(p.seller)+'同学发送'+(o.mode==='面交'?'面交':'自取')+'预约。';
+    return `<div class="m-pending" role="status"><i aria-hidden="true"></i>
+      <div><strong>${title}</strong><small>${note}</small></div><span>模拟</span></div>`;
   }
   function progress(o) {
     const labels = o.mode === '面交' ? ['待确认', '待交接', '已完成'] : ['待存件', '待取件', '已完成'];
@@ -933,7 +950,7 @@
   function orderPage(p) {
     const o = order();
     if (!o) return `${mini(p)}${status('尚未预约，返回商品详情选择交接方式。')}`;
-    if (o.mode === '自提') return window.campusStation.order(p,o,mini(p),db.reviews[pid]);
+    if (o.mode === '自提') return window.campusStation.order(p,o,mini(p),db.reviews[pid],pendingNotice(p,o));
     const code = '4268';
     let next = '';
     if (o.stage === 'canceled')
@@ -941,10 +958,6 @@
         o.ids?'<h2>整单已取消</h2><p>原交接码已失效。返回摊位后可以重新选商品，约一次新的面交。</p>'+main('revisitStall','回到摊位重新选择'):`<h2>预约已取消</h2><p>原预约及凭证已作废。仍有需要可以重新预约。</p>${two(btn('meet', '重新面交'), btn('pickup', '重新自提'))}`,
       );
     if(o.stage==='change')next='<section class="fix44"><div>'+icon('clock',21)+' 摊主想改时间</div><p>“临时加了一节课，今天 19:00 赶不过来，可以改到 19:30 吗？地点不变。”</p><small>原预约未生效，重新约定后需要对方确认。</small>'+two(btn('cancel','取消预约'),main('meet','重新约时间'))+'</section>';
-    if (o.stage === 'pending')
-      next = section(
-        `<h3>等待摊主确认</h3><p>对方会在几秒后自动回复，进度也会保存在消息里。</p>`,
-      );
     if (o.stage === 'ready')
       next = section(
         `<div class="m-even">${tag('我是买家', 'm-soft')}<b>对方已确认</b></div><p>到场检查实物后，向卖家出示交接码。</p><div class="m-center"><small>交接码</small><div class="m-code">${code}</div></div>${main('complete', '已验货，模拟对方核验')}${flat('verify', '切换至卖家核验视角')}${muted('仅供模拟交接，不发生实际支付。')}`,
@@ -953,7 +966,7 @@
       next = section(
         `<h2>交接已完成</h2>${db.reviews[pid] ? `<p>已评价 ${db.reviews[pid].score} 星 · ${esc(db.reviews[pid].truth)}</p>${flat('trust', '查看更新后的信誉')}` : main('review', '评价这次交易')}`,
       );
-    return `${ticketView(p,o)}
+    return `${pendingNotice(p,o)}${ticketView(p,o)}
  ${o.stage === 'canceled' ? '' : section(`${progress(o)}<div class="m-cut"></div><b>${o.mode} · ${esc(o.point)}</b>${muted(`${esc(o.day)} ${esc(o.time)}`)}`)}
  ${next}
  ${['ready', 'pending'].includes(o.stage) ? two(btn('meet', '重新商量时间'), flat('cancel', '取消预约')) : ''}
@@ -965,7 +978,43 @@
     if(db.remedy[kind])return;
     db.remedy[kind]=true;recoveryEvent('开始恢复',kind,detail);
   }
-  function confirmTrade(id, o) {
+  function scheduleTrade(id,o) {
+    // The timed course tasks retain their original 1.6 s wait. In the demo,
+    // a pickup has a separate acceptance and deposit, even across reloads.
+    const pickup=o.mode==='自提';
+    const timed=task>0&&task<=11;
+    const start=o.created||Date.now();
+    const acceptedAt=start+(timed?700:2400);
+    const readyAt=start+(timed?1600:pickup?5400:3000);
+    if(pickup&&!o.acceptedAt)later(()=>{
+      if(db.orders[id]!==o||o.stage!=='pending'||Date.now()>=readyAt)return;
+      o.acceptedAt=acceptedAt;
+      save();
+      refreshTrade(id,o);
+    },Math.max(0,acceptedAt-Date.now()));
+    later(()=>confirmTrade(id,o,readyAt),Math.max(0,readyAt-Date.now()));
+  }
+  function refreshTrade(id,o){
+    const viewingOrder=page==='order' && (pid===id||o.ids?.includes(pid));
+    const viewingStation=page==='station' && o.mode==='自提';
+    if(viewingOrder){
+      const panels=window.campusStation.panels(view);
+      render();
+      window.campusStation.restorePanels(view,panels);
+      const changed=view.querySelector('.m-pending,.st-ticket,.m-code');
+      if(changed && window.marketMotion.scrollBehavior()==='smooth')
+        changed.animate([{opacity:.45,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'});
+    }else if(page==='inbox')render();
+    else{
+      if(viewingStation){
+        view.querySelector('.st-pickups').outerHTML=window.campusStation.pickups();
+        observePickups();
+      }
+      if(o.stage!=='pending')refreshBadges();
+    }
+    return viewingOrder||viewingStation;
+  }
+  function confirmTrade(id, o, readyAt) {
     if (db.orders[id] !== o || o.stage !== 'pending') return;
     if(task===4&&id==='sport-7-2'&&o.mode==='面交'&&o.day==='今天'&&o.time==='19:00'){
       setTicket(id,o,{stage:'change',read:false});
@@ -977,26 +1026,15 @@
       else { refreshBadges(); toast('摊主想换个时间 · 查看约定','order:'+id); }
       return;
     }
-    setTicket(id,o,{stage:'ready',readyAt:Date.now(),read:false});
+    setTicket(id,o,{stage:'ready',readyAt,read:false});
     if(task===4&&id==='sport-7-2'&&db.changeAsked&&!db.changeRecovered&&o.mode==='面交'&&o.day==='今天'&&o.time==='19:30'){
       db.changeRecovered=true;
       recoveryEvent('恢复完成','面交改期','双方确认今天 19:30 面交');
     }
     save();
     track('模拟回复', get(id).name + ' · ' + stageName(o));
-    const viewing = (page==='order' && (pid===id||o.ids?.includes(pid))) || (page==='station' && o.mode==='自提');
-    if (viewing && page==='order') {
-      const panels=window.campusStation.panels(view);
-      render();
-      window.campusStation.restorePanels(view,panels);
-    } else if(page==='inbox')render();
-    else {
-      if (viewing) {
-        view.querySelector('.st-pickups').outerHTML=window.campusStation.pickups();
-        observePickups();
-      }
-      refreshBadges();
-    }
+    const viewing=refreshTrade(id,o);
+    if(window.campusStation.expired(o))return;
     if (!viewing && page!=='inbox') toast(o.mode==='面交'?'摊主已确认，查看约定':'商品已存好，查看取件码','order:'+id);
     verifyTask1();
   }
@@ -1034,7 +1072,7 @@
     save();
     track('发出预约', `${get().name} · ${mode} · ${point} ${day} ${time}`);
     go('order', pid, true);
-    later(() => confirmTrade(id, o), 1600);
+    scheduleTrade(id,o);
   }
   function wishSummary(w){
     const target=w.name?.trim()?'「'+w.name.trim()+'」':'你想买的物品';
@@ -1083,7 +1121,7 @@
   function matchesPanel(w,hits){
     if(!hits.length)return status(w.paused?'查找已暂停':'暂时没有符合条件的商品');
     const first=hits.find(p=>p.id==='single')||hits[0];
-    return btn('matches:'+w.id,photo(first,'m-th')+'<span class="m-grow"><b>'+hits.length+' 件匹配商品</b><small>查看全部 · 低至 ¥'+Math.min(...hits.map(p=>p.price))+'</small></span>'+icon('next',17),'nc-alert');
+    return btn('matches:'+w.id,photo(first,'m-th')+'<span class="m-grow"><b>已找到'+hits.length+'件匹配商品</b><small>查看全部 · 低至 ¥'+Math.min(...hits.map(p=>p.price))+'</small></span>'+icon('next',17),'nc-alert');
   }
   function matchPage(){
     const w=db.wishes.find(w=>w.id===pid);
@@ -1187,7 +1225,7 @@
     )
       achieve(3, '已开启 35 元以内的羽毛球拍提醒，并找到 32 元的单拍');
   }
-  // A dot represents an update the user can still open, not an unfinished trade.
+  // Message badges count unread updates. The home locker badge tracks uncollected items.
   function unreadState() {
     const threads=new Set(),orders=new Set(),alerts=new Set();
     let until=Infinity;
@@ -1286,52 +1324,85 @@
   function refreshBadges() {
     const unread=unreadState();
     watchExpiry(unread.until);
-    if(page==='home')by('shortcuts').innerHTML=shortcuts(unread);
+    if(page==='home')by('shortcuts').innerHTML=shortcuts();
     if(dock.querySelector('.m-nav'))dock.innerHTML=navigation(unread);
   }
 
+  const inboxTabs=[['threads','会话'],['orders','约定'],['alerts','新货提醒']];
+  const unreadLabel='<em class="mi-unread">未读</em>';
   function inbox(unread) {
-    const lastUpdate = id => Math.max(chatDrafts.get(id)?.at||0,db.messages[id]?.at(-1)?.at||0);
-    const messages = [...new Set([...Object.keys(db.messages),...chatDrafts.keys()])].reverse()
+    inboxTab??=task===11?'threads':inboxTabs.find(([id])=>unread[id].size)?.[0]||'threads';
+    const nav=inboxTabs.map(([id,name])=>{
+      const count=unread[id].size,selected=id===inboxTab;
+      return btn('inboxAt:'+id,name+(count?'<b>'+count+'</b>':''),'mi-tab'+(count?' mi-new':''),
+        'role="tab" id="mi-'+id+'" aria-selected="'+selected+'" aria-controls="mk-conversations" tabindex="'+(selected?0:-1)+'"'+
+        (count?' aria-label="'+name+'，'+count+' 条未读"':''));
+    }).join('');
+    return '<div class="mi-links" role="tablist" aria-label="消息分类">'+nav+'</div>'+
+      '<div class="mi-panel" role="tabpanel" id="mk-conversations" aria-labelledby="mi-'+inboxTab+'">'+inboxContent(unread)+'</div>';
+  }
+  function orderList(rows,unread){
+    return list(rows.map(([id,o])=>{
+      const p=get(id),fresh=unread.orders.has(id);
+      const name=o.ids?.length>1?esc(p.seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(p.name);
+      const detail=[o.point,o.day,o.time].filter(Boolean).map(esc).join(' ');
+      return btn('order:'+id,photo(p,'m-th')+'<span><b>'+name+'</b><small>'+detail+'</small></span>'+
+        '<span class="mi-state">'+(fresh?unreadLabel:'')+esc(stageName(o))+'</span>'+icon('next',16),'mi-thread mi-order');
+    }).join(''));
+  }
+  function orderHistory(unread){
+    const rows=tickets().filter(([,o])=>!inProgress(o))
+      .sort(([,a],[,b])=>(b.completedAt||b.created||0)-(a.completedAt||a.created||0));
+    return rows.length?orderList(rows,unread):status('还没有历史约定。');
+  }
+  function inboxContent(unread){
+    if(inboxTab==='orders'){
+      const rows=activeTickets().sort(([a,x],[b,y])=>Number(unread.orders.has(b))-Number(unread.orders.has(a))||y.created-x.created);
+      return '<div class="m-even mi-heading"><h2>进行中 · '+rows.length+'</h2>'+
+        flat('orderHistory','历史约定 '+icon('next',15))+'</div>'+
+        (rows.length?orderList(rows,unread):status('目前没有进行中的约定。'));
+    }
+    if(inboxTab==='alerts'){
+      const stock=all();
+      const notices=[...new Set(db.notices.map(a=>a.wid))].map(id=>db.wishes.find(w=>w.id===id)).filter(Boolean);
+      const alerts=notices.sort((a,b)=>Number(unread.alerts.has(b.id))-Number(unread.alerts.has(a.id))).map(w=>{
+        const hits=stock.filter(p=>matches(w,p));
+        if(!hits.length)return '';
+        return btn('matches:'+w.id,photo(hits[0],'m-th')+'<span class="m-grow"><b>'+esc(w.name)+'</b><small>已找到'+hits.length+'件匹配商品</small></span>'+
+          (unread.alerts.has(w.id)?unreadLabel:'')+icon('next',16),'nc-alert');
+      }).join('');
+      return (alerts||status('设置提醒后，新到的匹配商品会出现在这里。'))+
+        list(link('wishes','ask','管理新货提醒',db.wishes.length+' 个搜索条件'));
+    }
+    const lastUpdate=id=>Math.max(chatDrafts.get(id)?.at||0,db.messages[id]?.at(-1)?.at||0);
+    const messages=[...new Set([...Object.keys(db.messages),...chatDrafts.keys()])].reverse()
       .filter(id=>db.messages[id]?.length||chatDrafts.has(id))
-      .sort((a,b)=>lastUpdate(b)-lastUpdate(a));
-    const orders = activeTickets();
-    const history = tickets().filter(([,o])=>!inProgress(o));
-    const stock=all();
-    const notices=[...new Set(db.notices.map(a=>a.wid))].map(id=>db.wishes.find(w=>w.id===id)).filter(w=>w&&stock.some(p=>matches(w,p)));
-    const jump=[['threads','会话',messages.length],['orders','进行中',orders.length],['alerts','新货提醒',notices.length]];
-    const nav='<div class="mi-links" aria-label="快速定位">'+jump.map(([id,name,n])=>{
-      const count=unread[id].size;
-      return btn('inboxAt:'+id,esc(name)+' <b>'+n+'</b>','mi-jump'+(count?' mi-new':''),
-        count?'aria-label="'+name+'，'+count+' 条未读"':'');
-    }).join('')+'</div>';
-    const marker='<em class="mi-unread">未读</em>';
-    const threads='<h2 id="mk-threads">最近会话</h2>'+(messages.length ? list(messages.map(id=>{
+      .sort((a,b)=>Number(unread.threads.has(b))-Number(unread.threads.has(a))||lastUpdate(b)-lastUpdate(a));
+    return messages.length ? list(messages.map(id=>{
       const q=get(id),last=db.messages[id]?.at(-1),draft=chatDrafts.get(id);
       const summary=nc.blocked(db,q)?'已拉黑 · '+esc(last?.text):draft?'<strong class="x-draft-label">草稿</strong> '+esc(draft.text):(last?.mine?'我说 · ':'')+esc(last?.text);
       return btn('chat:'+id,photo(q,'m-th')+'<span><b>'+esc(q.seller)+'同学 · '+esc(q.name)+'</b><small>'+
-        summary+'</small></span>'+(unread.threads.has(id)?marker:'')+icon('next',16),'mi-thread');
-    }).join('')):status('联系摊主后，可在这里接着聊。'));
-    const alerts='<h2 id="mk-alerts">新货提醒</h2>'+(notices.length?notices.map(w=>{
-      const hits=stock.filter(p=>matches(w,p));
-      if(!hits.length)return '';
-      const fresh=unread.alerts.has(w.id);
-      return btn('matches:'+w.id,photo(hits[0],'m-th')+'<span class="m-grow"><b>'+esc(w.name)+'</b><small>'+hits.length+' 件匹配 · 最高 ¥'+w.max+'</small></span>'+(fresh?marker:'')+icon('next',16),'nc-alert');
-    }).join(''):status('设置提醒后，新到的匹配商品会出现在这里。'))+
-      list(link('wishes','ask','管理新货提醒',db.wishes.length+' 个搜索条件'));
-    const orderList=rows=>list(rows.reverse().map(([id,o])=>link(
-      'order:'+id,'clock',
-      (unread.orders.has(id)?marker:'')+(o.ids?.length>1?esc(get(id).seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(get(id).name)),
-      [stageName(o),[o.point,o.day,o.time].filter(Boolean).map(esc).join(' ')].join(' · '),
-    )).join(''));
-    const appointments='<h2 id="mk-orders">进行中的约定 · '+orders.length+'</h2>'+
-      (orders.length?orderList(orders):status('目前没有进行中的约定。'))+
-      (history.length?'<h2>历史约定</h2>'+orderList(history):'');
-    // Prioritize unread sections on entry, then keep the same order on back and read-all.
-    const parts={threads,orders:appointments,alerts};
-    inboxSections??=task===11 || !unread.total ? ['threads','orders','alerts'] :
-      ['threads','alerts','orders'].sort((a,b)=>Number(unread[b].size>0)-Number(unread[a].size>0));
-    return nav+inboxSections.map(key=>parts[key]).join('');
+        summary+'</small></span>'+(unread.threads.has(id)?unreadLabel:'')+icon('next',16),'mi-thread');
+    }).join('')):status('联系摊主后，可在这里接着聊。');
+  }
+  function selectInboxTab(id){
+    const index=inboxTabs.findIndex(([key])=>key===id);
+    if(index<0)return;
+    const prev=inboxTabs.findIndex(([key])=>key===inboxTab);
+    inboxTab=id;
+    if(page!=='inbox')return go('inbox');
+    window.scrollTo(0,0);
+    if(index===prev)return;
+    const panel=by('conversations');
+    for(const tab of view.querySelectorAll('.mi-tab')){
+      const selected=tab.id==='mi-'+id;
+      tab.setAttribute('aria-selected',String(selected));
+      tab.tabIndex=selected?0:-1;
+    }
+    panel.setAttribute('aria-labelledby','mi-'+id);
+    panel.innerHTML=inboxContent(unreadState());
+    if(window.marketMotion.scrollBehavior()==='smooth')
+      panel.animate([{opacity:.4,transform:'translateX('+(index>prev?10:-10)+'px)'},{opacity:1,transform:'none'}],{duration:165,easing:'ease-out'});
   }
 
   function profile() {
@@ -1548,7 +1619,7 @@
       case 'safety':case 'report':case 'block':return nc.safety(db,p,page);
       case 'matches':return matchPage();
       case 'home':
-        return home(unread);
+        return home();
       case 'search':
         return search();
       case 'detail':
@@ -1588,6 +1659,7 @@
       }
       case 'inbox':
         return inbox(unread);
+      case 'orderHistory':return orderHistory(unread);
       case 'profile':
         return profile();
       case 'account':
@@ -1602,7 +1674,7 @@
       case 'favorites':
         return db.fav.length
           ? grid(all().filter((p) => db.fav.includes(p.id)))
-          : `${status('点商品图上的爱心，就能在这里找到它。')}${main('home', '去逛集市')}`;
+          : `${status('点商品图上的星星，就能在这里找到它。')}${main('home', '去逛集市')}`;
       case 'inventory': case 'sold': case 'unshelved':
         return inventory();
       case 'graduation':
@@ -1621,7 +1693,7 @@
       case 'versions':
         return `${muted('重新生成前会保存当前版本。恢复后也可以再切回。')}${currentDraft().history.map((d, i) => section(`<h3>${esc(d.name)} · ${d.price ? '¥' + esc(d.price) : '未定价'}</h3><p>${esc(d.desc) || '尚未填写'}</p>${btn('restore:' + i, '恢复这一版')}`)).join('')}`;
       default:
-        return home(unread);
+        return home();
     }
   }
   function navigation(unread) {
@@ -1650,7 +1722,7 @@
         edit: 'publish',
         preview: 'publish',
         published: 'publish',
-        order: 'inbox',
+        order: 'inbox', orderHistory: 'inbox',
         chat: 'inbox',
         review: 'inbox',
       }[page] || page;
@@ -1668,12 +1740,13 @@
       page === 'home'
         ? `<header class="m-top"><span class="m-brand">${icon('store', 23)}</span><span class="m-word">清闲易刻</span>${btn('residence',icon('pin',13)+'<span>'+esc(nc.short[nc.places.indexOf(db.profile.residence)]||'居住区')+'</span>','nc-loc','aria-label="更改我的居住区"')}<span class="m-push"></span>${studyLink()}</header>`
         : page === 'search' ? searchHeader()
-        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page==='inbox'&&unread.total?flat('readAll','全部已读'):''}${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='graduation'?'':btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"')}</header>`;
+        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page==='inbox'&&unread.total?flat('readAll','全部已读'):''}${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='residence'?flat('back','完成'):page==='graduation'?'':btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"')}</header>`;
     root.dataset.screen=page;
     view.innerHTML =
       head + `<main class="m-stack"><div id="mk-error" role="alert" hidden></div>${screen(unread)}</main>`;
     dock.innerHTML = navigation(unread);
     observePickups();
+    window.marketFeed.bind();
     syncFilterAction();
   }
   function warn(text) {
@@ -1711,23 +1784,28 @@
         markRead(true);
         render();
         return toast('已全部标为已读');
-      case 'inboxAt':{
-        const inside=page==='inbox';
-        if(!inside)go('inbox');
-        const group={orders:'order',threads:'chat',alerts:'matches'}[id];
-        const heading=by(id);
-        const first=view.querySelector('[data-mk^="'+group+':"] .mi-unread')?.closest('button');
-        // Keep the section heading in view unless the first unread row is far below it.
-        const far=first && first.getBoundingClientRect().bottom-heading.getBoundingClientRect().top>innerHeight-218;
-        (far?first:heading)?.scrollIntoView({block:far?'center':'start',behavior:inside?window.marketMotion.scrollBehavior():'instant'});
+      case 'inbox':
+        inboxTab=null;
+        return go('inbox');
+      case 'inboxAt':
+        selectInboxTab(id);
         track('消息分区',id);return;
+      case 'reside':{
+        const place=nc.places[Number(id)];
+        if(!place||place===db.profile.residence)return;
+        db.profile.residence=place;
+        save();
+        track('更改居住区',place);
+        nc.updatePlace(view,place);
+        scan();
+        return;
       }
-      case 'reside':
-        db.profile.residence=nc.places[Number(id)]||nc.places[0];
-        save();track('更改居住区',db.profile.residence);window.marketBack();scan();return toast('已更新附近商品和自取柜');
       case 'browse':{
         const message=browse.act(id,filter);
-        applyFilters();track('层级筛选',message);return;
+        const category=id.startsWith('go/');
+        applyFilters(!category);
+        if(category)window.marketFeed.firstResults(true);
+        track('层级筛选',message);return;
       }
       case 'fair': {
         const stall = db.fairFilters?.focus;
@@ -1735,7 +1813,9 @@
         track('毕业集市',id);
         if(dest===false)return;
         if(dest==='graduation')return go('graduation');
-        showStall(stall);return;
+        showStall(stall);
+        if(!stall && id.startsWith('change:'))window.marketFeed.firstResults();
+        return;
       }
       case 'blockNow':
       case 'fileReport':{
@@ -1802,9 +1882,9 @@
       case 'relax':
       case 'loosen':
         filter=withoutFilter(id);
-        if (a==='relax') filter.folded=true;
+        if (a==='relax' && page==='search') filter.folded=true;
         applyFilters();
-        if (a==='relax') window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
+        if (page==='search' && a==='relax') window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
         return;
       case 'clearRecent':
         db.recent=[]; save(); render(); return;
@@ -1847,7 +1927,6 @@
       case 'sort':
         filter.sort = id;
         applyFilters();
-        if (page==='search') window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
         track('商品排序', id);
         return;
       case 'resetFilter':
@@ -1859,9 +1938,20 @@
         const on = db.fav.includes(id);
         db.fav = on ? db.fav.filter((k) => k !== id) : [...db.fav, id];
         save();
-        render();
-        track('收藏', `${get(id).name} · ${on ? '取消' : '加入'}`);
-        return toast(on ? '已从收藏移除' : '已收藏，可在「我的」中查看');
+        const name=get(id).name;
+        // Keep the grid and its scroll position intact unless a tile was removed.
+        if(page==='favorites')render();
+        else for(const button of view.querySelectorAll('[data-mk="favorite:'+CSS.escape(id)+'"]')){
+          button.classList.toggle('m-faved',!on);
+          button.setAttribute('aria-pressed',String(!on));
+          button.setAttribute('aria-label',(on?'收藏':'取消收藏')+name);
+          const star=button.querySelector('svg');
+          star.setAttribute('fill',on?'none':'currentColor');
+          if(!on && window.marketMotion.scrollBehavior()==='smooth')
+            star.animate([{transform:'scale(.9)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:185,easing:'ease-out'});
+        }
+        track('收藏', `${name} · ${on ? '取消' : '加入'}`);
+        return toast(on ? '已取消收藏' : '已收藏');
       }
       case 'detail': {
         const item=get(id);
@@ -2264,6 +2354,16 @@
     }
   });
   root.addEventListener('keydown', (e) => {
+    if(e.target.matches('.mi-tab')){
+      const i=inboxTabs.findIndex(([id])=>id===inboxTab),n=inboxTabs.length;
+      const next={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key];
+      if(next!=null){
+        e.preventDefault();
+        const tab=view.querySelectorAll('.mi-tab')[next];
+        tab.click();tab.focus({preventScroll:true});
+      }
+      return;
+    }
     if (e.key !== 'Enter') return;
     if (e.target.id === 'mk-msg' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
@@ -2276,7 +2376,7 @@
   });
   function resumeMarket() {
     for (const [id, o] of tickets())
-      if (o.stage === 'pending') later(() => confirmTrade(id, o), 1500);
+      if (o.stage === 'pending') scheduleTrade(id,o);
     scan();
     scheduleArrival();
   }

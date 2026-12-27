@@ -231,7 +231,19 @@
 #market .st-deadline{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:9px 13px 12px;font-size:12px;color:#624c61}
 #market .st-deadline b{font-size:13px;color:#9d4317}
 #market .st-verify{scroll-margin-block:calc(var(--study-height,0px) + 68px) 95px}
-#market .st-status{display:grid;grid-template-columns:repeat(3,1fr);padding:3px 0}
+#market .st-status{display:grid;grid-template-columns:repeat(4,1fr);padding:3px 0}
+#market .m-pending{
+  display:flex;gap:12px;align-items:center;padding:15px 14px;background:linear-gradient(110deg,#f4eafa,#f9f2f8);
+  color:#60226a;border:1px solid #ead9ef;border-radius:18px
+}
+#market .m-pending i{width:24px;height:24px;flex:none;border-radius:50%;border:3px solid #e2cbe7;border-top-color:var(--iris)}
+#market .m-pending strong{font-size:18px;display:block}
+#market .m-pending small{display:block;color:#67546d;margin-top:3px}
+#market .m-pending>span{margin-left:auto;flex:none;align-self:flex-start;font-size:11px;color:#74597b}
+@media(prefers-reduced-motion:no-preference){
+  #market .m-pending i{animation:pending-reply .95s linear infinite}
+  @keyframes pending-reply{to{transform:rotate(360deg)}}
+}
 #market .st-status span{display:flex;align-items:center;gap:5px;font-size:13px;color:#746978;justify-content:center}
 #market .st-status i {font-style:normal;background:#eee9ef;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:12px}
 #market .st-status .st-now{color:var(--iris);font-weight:700}
@@ -250,6 +262,10 @@
   #market .st-hours{padding:8px 10px;margin:0 10px}
   #market .st-hours strong{font-size:16px}
   #market .st-hours span{font-size:11px}
+  #market .st-status span{font-size:12px;gap:3px}
+  #market .st-status i{width:20px;height:20px}
+  #market .m-pending{padding:12px 10px;gap:8px}
+  #market .m-pending strong{font-size:16px}
   #market button.st-mine{padding:9px 10px;gap:7px}
   #market .st-limit{font-size:11px;gap:4px}
   #market .st-mine .st-timeleft{font-size:11px}

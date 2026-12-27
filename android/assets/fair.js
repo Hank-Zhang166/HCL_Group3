@@ -220,9 +220,9 @@
     if(op==='day')s.end=s.end===Number(val)?0:Number(val);
     if(op==='deals')s.onlyDeals=!s.onlyDeals;
     if(op==='cap'){s.cap=s.cap?0:Number(val);s.strict=false;}
-    if(op==='sort'){s.order=Number(val);s.panel=false;}
+    if(op==='sort')s.order=Number(val);
     if(op==='options')s.panel=!s.panel;
-    if(op==='clear')Object.assign(s,baseFilters());
+    if(op==='clear')Object.assign(s,baseFilters(),{panel:s.panel});
     if(op==='change')Object.assign(s,{view:val,panel:false});
     if(op==='edit'){
       const input=document.getElementById('gf-max');
@@ -230,7 +230,7 @@
         input.focus();document.getElementById('gf-error').hidden=false;
         return false;
       }
-      s.cap=Number(input.value)||0;s.strict=false;s.panel=false;
+      s.cap=Number(input.value)||0;s.strict=false;
     }
     if(op==='focus'||op==='visit'){
       if(op==='visit')s.fromDetail={focus:s.focus,previous:s.fromDetail};
@@ -271,6 +271,7 @@
     if(state.query===el.value)return;
     state.query=el.value;
     window.marketMotion.refresh(()=>{target.innerHTML=results(current,db,parsed(state))},true);
+    window.marketFeed.bind();
     document.querySelector('.gf-erase').hidden=!el.value;
   }
   document.addEventListener('input',ev=>{
@@ -498,7 +499,8 @@
       ${all.length?'<small>试试减少关键词，或点一下已选条件取消筛选。</small>'+selectBtn('clear','重置搜索和筛选','gf-apply'):'<button type="button" data-mk="home" class="gf-apply">回到校园集市</button>'}</section>`:
       s.view==='stalls'?'<div class="gf-stalls">'+list.map(([id,row])=>stallCard(row,shops.get(id),db)).join('')+'</div>':
       '<div class="gf-grid">'+matches.map(tile).join('')+'</div>';
-    return toolbar(s,matches,groups.size)+body;
+    const total=s.view==='stalls'?groups.size+' 个摊位':matches.length+' 件商品';
+    return toolbar(s,matches,groups.size)+body+(matches.length?'<div class="feed-end">已显示全部 '+total+'</div>':'');
   }
   function page(items,db){
     const s=stateFor(db);

@@ -44,7 +44,6 @@ html,body{background:#f8f7f6}
 #market .m-tile .m-details{flex:1}
 #market .m-tile .m-details>:last-child{margin-top:auto}
 #market .m-tile .m-img{flex:none}
-#market .m-fav[aria-pressed=true]{animation:star-pop .35s ease-out}
 @keyframes star-pop{30%{transform:scale(1.19)}70%{transform:scale(.94)}}
 #market .x-more{min-height:48px;width:100%;background:white;border:1px solid #ebe5ed;color:#6f3476;font-size:14px;border-radius:16px;font-weight:600}
 /* Keep the query and sort order accessible as the filter panel folds. */

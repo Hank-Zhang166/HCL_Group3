@@ -47,7 +47,15 @@ function locate(p,residence){
 }
 function placePage(db){
  const selected=db.profile.residence;
- return '<div class="nc-hero"><span>当前居住区</span><h2>'+esc(selected)+'</h2><p>切换后更新附近商品的距离和自取柜位置。</p></div>'+['北京','深圳'].map(city=>'<section class="m-card m-col"><h2>'+city+'</h2>'+places.map((place,i)=>place.startsWith(city)?act('reside:'+i,'<span>'+esc(short[i])+'<small>'+esc(place)+'</small></span><i>'+(selected===place?'✓':'')+'</i>','nc-place '+(selected===place?'on':'')):'').join('')+'</section>').join('')+'<small>地点和距离为原型模拟，无需定位权限。更换居住区不会改变已约好的地点。</small>';
+ return '<div class="nc-hero"><span>当前居住区</span><h2 aria-live="polite">'+esc(selected)+'</h2><p>切换后更新附近商品的距离和自取柜位置。</p></div>'+['北京','深圳'].map(city=>'<section class="m-card m-col"><h2>'+city+'</h2>'+places.map((place,i)=>place.startsWith(city)?'<button type="button" class="nc-place" data-mk="reside:'+i+'" aria-pressed="'+(selected===place)+'">'+'<span>'+esc(short[i])+'<small>'+esc(place)+'</small></span><i>'+(selected===place?'✓':'')+'</i></button>':'').join('')+'</section>').join('')+'<small>地点和距离为原型模拟，无需定位权限。更换居住区不会改变已约好的地点。</small>';
+}
+function updatePlace(view,place){
+ view.querySelector('.nc-hero h2').textContent=place;
+ for(const button of view.querySelectorAll('.nc-place')){
+  const on=button.dataset.mk==='reside:'+places.indexOf(place);
+  button.setAttribute('aria-pressed',String(on));
+  button.querySelector('i').textContent=on?'✓':'';
+ }
 }
 const blocked=(db,p)=>!!p&&!p.own&&db.blocked.some(a=>a.seller===p.seller);
 function tools(db,p){
@@ -63,5 +71,5 @@ function safety(db,p,screen){
  (db.blocked.map((a,i)=>'<div class="m-card m-col"><div class="m-even"><b>'+esc(a.seller)+'同学</b>'+act('free:'+i,'解除拉黑','m-chip')+'</div><small>'+esc(a.label)+'</small>'+(a.pid?act('report:'+a.pid,'举报该摊主','m-flat'):'')+'</div>').join('')||'<small>没有已拉黑的摊主。</small>')+
  '<h2>我的举报 · '+db.reports.length+'</h2>'+db.reports.map(r=>'<details class="m-card nc-row"><summary><b>'+esc(r.reason)+'</b><em>'+esc(r.state)+'</em><small>'+esc(r.name)+' · '+esc(r.seller)+'同学</small></summary><p>编号 '+esc(r.id)+' · '+new Date(r.when).toLocaleDateString('zh-CN')+'</p><p>'+esc(r.note||'无补充说明')+'</p><div class="nc-tools">'+(db.blocked.some(a=>a.seller===r.seller)?'对方已拉黑':act('block:'+r.pid,'拉黑该摊主','m-flat'))+(r.state==='已登记 · 模拟'?act('retract:'+r.id,'撤回举报','m-flat'):'')+'</div></details>').join('');
 }
-window.neighborhood={places,seed,locate,placePage,blocked,tools,safety,reasons,short};
+window.neighborhood={places,seed,locate,placePage,updatePlace,blocked,tools,safety,reasons,short};
 })();

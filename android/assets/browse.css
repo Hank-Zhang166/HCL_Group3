@@ -7,7 +7,7 @@
 #market .br-tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:0;margin-inline:-6px}
 #market .br-tabs button{font-size:15px;font-weight:500;min-height:40px}
 #market .br-tabs .m-on{font-size:17px;font-weight:750;color:var(--br-ink)}
-#market .br-level,#market .br-drawer{
+#market .x-filters .br-level,#market .br-drawer{
   background:white;border-radius:16px;padding:7px 12px;min-width:0;
   border:1px solid #eee8ef;
 }
@@ -16,6 +16,13 @@
   display:flex;align-items:center;gap:6px;min-width:0;
 }
 #market .br-summary{gap:5px;margin-left:-5px}
+/* In the home feed, the path and tools share one flat surface. */
+#market .feed-bar .br-summary{margin:0;min-height:40px;gap:8px}
+#market .feed-bar .br-crumbs{flex:0 1 auto;gap:4px}
+#market .feed-bar .br-count{flex:none;color:#786f80;font-size:12px;margin-right:auto;white-space:nowrap}
+#market .feed-bar .br-clear{min-width:40px;min-height:40px;padding:0;justify-content:flex-end;color:var(--br-accent)}
+#market .feed-bar .br-ancestor{color:#675c70}
+#market .feed-bar .br-option{padding-left:0}
 #market .br-back{width:33px;height:38px;flex:none;color:var(--br-accent)}
 #market .br-crumbs{flex:1;gap:3px;flex-wrap:wrap;line-height:1.45;font-size:13px;color:#ad9bb3;row-gap:0}
 #market .br-crumbs>svg{flex:none}
@@ -26,6 +33,7 @@
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
   border-top:1px solid #f2edf3;
 }
+#market .feed-bar .br-level .br-branches{border:0}
 #market .br-level .br-branches{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
 #market .br-option{min-height:41px;gap:5px;font-size:13px;color:#4c4050}
 #market .br-level .br-option{justify-content:flex-start;padding-inline:3px}
@@ -35,7 +43,7 @@
 #market .br-option.br-selected svg,#market .br-option.br-selected small{color:inherit}
 #market .br-tools{
   display:flex;align-items:center;justify-content:space-between;min-width:0;
-  border-top:1px solid #eae4eb;
+  box-shadow:inset 0 -1px #e7dfea;
 }
 #market .br-toggle{
   font-size:13px;min-height:42px;gap:3px;color:#544958;font-weight:500;
@@ -51,7 +59,8 @@
 #market .br-toggle:active,#market .br-option:active{background:#f1eaf3}
 #market .br-drawer{padding-top:5px}
 #market .br-drawer-top{justify-content:space-between;color:var(--br-ink);font-size:14px;min-height:38px;margin-bottom:4px}
-#market .br-drawer-top button{min-height:36px}
+#market .br-drawer-top small{color:var(--muted);font-size:12px}
+#market .br-drawer-top button{min-height:36px;margin-left:auto}
 #market .br-index-row{display:flex;gap:10px;padding-block:5px;border-top:1px solid #f2edf3;align-items:baseline}
 #market .br-index-row:last-child{padding-bottom:0}
 #market .br-root{font-weight:650;min-height:36px;color:#73267c;flex:none}
@@ -71,7 +80,9 @@
   #market .br-toggle{padding-inline:1px;font-size:12px;gap:1px}
   #market .br-option{font-size:12px;gap:3px}
   #market .br-level .br-branches{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
-  #market .br-level{padding-inline:10px}
+  #market .x-filters .br-level{padding-inline:10px}
+  #market .feed-bar .br-crumbs{gap:1px}
+  #market .feed-bar .br-summary{gap:5px}
   #market .br-ancestor,#market .br-crumbs strong{font-size:12px}
   #market .br-summary,#market .br-crumbs{gap:1px}
   #market .br-summary .br-back{width:28px}
@@ -82,6 +93,6 @@
   #market .br-toggle:first-child svg{display:none}
 }
 @media(prefers-reduced-motion:no-preference){
-  #market .br-drawer{animation:br-show .16s ease-out both}
+  #market .br-drawer:not(.br-continuing){animation:br-show .16s ease-out both}
   @keyframes br-show{from{opacity:.3;transform:translateY(-3px)}to{opacity:1;transform:none}}
 }

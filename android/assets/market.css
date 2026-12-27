@@ -490,18 +490,28 @@ body {
   z-index: 1;
   width: 44px;
   height: 44px;
-  color: #57495f;
+  color: #38263f;
+  background: transparent;
 }
-#market .m-fav:before {
+#market .m-fav::before {
   content: '';
   position: absolute;
-  inset: 6px;
+  inset: 8px;
   border-radius: 50%;
-  background: #fffffff2;
-  box-shadow: 0 1px 5px #39253b1a;
+  background: #ffffff38;
+  border: 1px solid #ffffff42;
+  backdrop-filter: blur(2px);
 }
 #market .m-fav svg {
   position: relative;
+  stroke-width: 1.75;
+  color: #30253cd6;
+  filter: drop-shadow(0 0 1px #ffffffc9);
+}
+#market .m-fav.m-faved svg {
+  color: #985500;
+  fill: #ffc02d;
+  stroke-width: 1.6;
 }
 #market .m-details {
   padding: 10px 10px 11px;
