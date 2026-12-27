@@ -18,7 +18,9 @@
   ];
   const dayMs = 24*60*60*1000;
   let getOrders=()=>({}), getArea=()=>'', getName=()=>null;
-  function connect(reader,area,productName){
+  let scenarioMinutes=()=>null;
+  function connect(reader,area,productName,clock){
+    if(clock)scenarioMinutes=clock;
     getOrders=reader;
     getArea=area||(()=> '');
     getName=productName||(()=>null);
@@ -48,7 +50,7 @@
   }
   const expired=o=>o?.mode==='自提'&&o.stage==='ready'&&expiry(o)<=Date.now();
   function remaining(due){
-    const minutes=Math.ceil((due-Date.now())/60000);
+    const minutes=Math.min(1440,Math.ceil((due-Date.now())/60000));
     if(minutes<=0)return '已超时';
     return '剩 '+(minutes>=60?Math.floor(minutes/60)+' 小时 ':'')+(minutes%60?minutes%60+' 分':'');
   }
@@ -60,9 +62,21 @@
     d.setHours(0,s.close,0,0);
     return d.getTime();
   }
+  // A2 explicitly asks the participant to collect at 23:00. The demo uses local time.
+  function minutesAt(at=Date.now()){
+    const d=new Date(at);
+    return scenarioMinutes()??(d.getHours()*60+d.getMinutes());
+  }
+  const openAt=(s,minutes)=>minutes>=s.start&&minutes<s.close;
+  function canAccess(point,at){
+    const s=findStation(point);
+    return !!s&&openAt(s,minutesAt(at));
+  }
+  const closedHint=s=>'暂未开放，请在 '+hours(s)+' 取'+(rack(s)?'车':'件')+'。';
+  const readyHint=s=>'点亮起的'+(rack(s)?'车位':'柜门')+'，模拟出示取件码';
   function timeBand(s,compact=false){
-    const now=new Date(), minutes=now.getHours()*60+now.getMinutes();
-    const open=minutes>=s.start&&minutes<s.close;
+    const minutes=minutesAt();
+    const open=openAt(s,minutes);
     const info=allDay(s)?'全天可取':open?'开放中':(minutes>=s.close?'明日 ':'')+fmt(s.start)+' 开柜';
     return `<div class="st-hours${open?'':' st-shut'}">${compact?'':`<strong>${icon('clock',18)}${hours(s)}</strong>`}<span><i></i>${info}</span></div>`;
   }
@@ -157,7 +171,7 @@
         <div class="st-keypad-hint">取件指南</div>
         ${storing&&!isRack?'<div class="st-parcel st-moving"><i></i><b></b></div>':''}
       </div>
-      <div class="st-help" role="status">${icon('box',16)}<span>${phase==='ready'?'点亮起的'+(isRack?'车位':'柜门')+'，模拟出示取件码':phase==='pending'?(storing?'存好后，取件位置会亮起':'摊主确认后开始存件'):phase==='done'?'已取走物品，凭证自动作废':'轻触'+(isRack?'车位':'柜门')+'查看状态，点小鸮看指南'}</span></div>
+      <div class="st-help" role="status">${icon('box',16)}<span>${phase==='ready'?(openAt(s,minutesAt())?readyHint(s):closedHint(s)):phase==='pending'?(storing?'存好后，取件位置会亮起':'摊主确认后开始存件'):phase==='done'?'已取走物品，凭证自动作废':'轻触'+(isRack?'车位':'柜门')+'查看状态，点小鸮看指南'}</span></div>
       <div class="st-explain" hidden><div><b>怎样取件？</b>摊主存好后，在首页点「自取柜」查看取件码。点开对应的商品，模拟${isRack?'取车':'开柜'}。</div></div>
     </div>`;
   }
@@ -191,7 +205,7 @@
     return `<div class="st-view" data-selected="${s.zone}">
        <input type="hidden" id="mk-point" value="${s.name}">
        ${mini}
-       <p class="st-tip">摊主存好后，在首页点「自取柜」查看取件码。</p>
+       <p class="st-tip">${scenarioMinutes()!=null?'模拟取件时间 '+fmt(scenarioMinutes())+'。':''}${appointment?.acceptedAt?'换柜需要摊主重新确认。':'摊主存好后，在首页点「自取柜」查看取件码。'}</p>
        <div class="st-preview" aria-live="polite">${summary(s)}</div>
        ${selectLocation(s,points)}
        ${board(s)}
@@ -221,8 +235,8 @@
     const info=pickupInfo(id,o);
     const {s,phase,due}=info;
     const ready=phase==='ready',ended=phase==='expired';
-    const status=ended?'已超时':ready?remaining(due):o.acceptedAt?'待存件':'待确认';
-    const link=ended?'查看详情':ready?(rack(s)?'去取车':'去取件'):'查看进度';
+    const status=ended?'已超时':phase==='change'?'需更换地点':ready?remaining(due):o.acceptedAt?'待存件':'待确认';
+    const link=ended?'查看详情':ready?(openAt(s,minutesAt())?(rack(s)?'去取车':'去取件'):'查看取件时间'):'查看进度';
     return action('order:'+label(id),`
       <span class="st-line"><strong class="st-place">${label(s.name)}</strong>
         <span class="st-timeleft"${ready?' data-deadline="'+due+'"':''}>${status}</span></span>
@@ -234,7 +248,7 @@
       'st-mine st-'+phase);
   }
   function pickups(){
-    const items=Object.entries(getOrders()).filter(([,o])=>o.mode==='自提'&&['ready','pending'].includes(o.stage))
+    const items=Object.entries(getOrders()).filter(([,o])=>o.mode==='自提'&&['ready','pending','change'].includes(o.stage))
       .sort(([,a],[,b])=>Number(expired(a))-Number(expired(b))||expiry(a)-expiry(b));
     return `<section class="st-pickups"><div class="st-line"><h2>我的取件</h2>${action('inboxAt:orders','所有约定 '+icon('arrow',16),'st-link')}</div>
       ${items.length?items.map(([id,o])=>pickupCard(id,o)).join(''):'<p class="st-tip">暂时没有待取的商品。</p>'}
@@ -342,6 +356,11 @@
     const info=pickupInfo(p.id,o);
     const {s,i,due,phase}=info;
     const active=phase==='ready'||phase==='pending';
+    const open=openAt(s,minutesAt());
+    const storing=phase==='pending'&&!!o.acceptedAt;
+    const actions=phase==='pending'?
+      `<div class="m-row m-both">${action('pickup',storing?'商量换柜':'更换取件位置')}${action('cancel','取消预约','m-flat')}</div>`:'';
+    const contact=phase==='ready'||storing?action('chat','联系摊主','m-btn m-block'):'';
     const labels=['待确认','待存件','待取件','已完成'];
     const index=phase==='pending'?(o.acceptedAt?1:0):phase==='ready'?2:3;
     const stepper=`<div class="st-status" aria-label="寄存进度">${labels.map((t,k)=>
@@ -351,20 +370,24 @@
       main=`<div class="st-board">
         <div class="st-line"><b>${s.name}</b>${control('route',icon('map')+'路线','st-link','aria-expanded="false"')}</div>
         ${timeBand(s)}
-        <div class="st-below"><span>${s.address}</span>${action('pickup','更换位置','st-link')}</div>
+        <div class="st-below"><span>${s.address}</span>${scenarioMinutes()!=null?'<b>模拟 '+fmt(scenarioMinutes())+'</b>':''}</div>
         <div class="st-route-slot" hidden></div>
         ${phase==='ready'?`${ticket(info)}
         <div class="st-deadline"><b>${remaining(due)}</b><span>${asTime(due)} 前取</span></div>`:''}
-        ${room(s,phase,i,phase==='pending'&&!!o.acceptedAt)}
+        ${room(s,phase,i,storing)}
         ${phase==='pending'?'':`<div class="st-content">
            <div class="st-pickup-controls">
-           ${control('unlock',icon('lock',18)+'模拟凭码'+(rack(s)?'取车':'开柜'),'m-btn m-fill m-block')}
+           ${control('unlock',open?unlockLabel(s):'暂未开放','m-btn m-fill m-block',open?'':'disabled')}
            <div class="st-verify" hidden><strong>已核验 · 请检查实物</strong><p>核对${label(p.name)}的成色与描述。发现问题，请先联系摊主。</p>
            ${action('complete','已验货，确认取走','m-btn m-fill m-block')}
-           ${action('chat','有疑问，联系摊主','m-btn m-block')}</div>
+           </div>
            </div>
         </div>`}
       </div>`;
+    }else if(phase==='change'){
+      main=`<div class="st-panel"><h2>需要更换取件地点</h2>
+        <p>${s.name}开放时间为 ${hours(s)}。${scenarioMinutes()==null?'预约时未开放':fmt(scenarioMinutes())+' 无法取件'}，商品还没存入。</p>
+        ${action('pickup','重新选择地点','m-btn m-fill')}${action('cancel','取消预约','m-flat')}</div>`;
     }else if(phase==='done'){
       main=`<div class="st-receipt"><div class="st-stamp">${icon('check',25)}</div><h2>已完成取件</h2>
         <p>${label(s.name)} · 取件码已失效</p>
@@ -372,8 +395,7 @@
         ${review?`<span>已评价 ${Number(review.score)} 星 · ${label(review.truth)}</span>${action('trust','查看更新后的信誉','m-flat')}`:action('review','评价这次交易','m-btn m-fill m-block')}</div>`;
     }else main=invalidCard(phase==='expired',due,s);
     return `<div class="st-view" data-selected="${s.zone}" data-due="${due}" data-phase="${phase}">
-      ${index>=0?stepper:''}${notice}${main}${mini}
-      ${active?`<div class="m-row m-both">${action('pickup','更换取件位置')}${action('cancel','取消预约','m-flat')}</div>`:''}
+      ${active||phase==='done'?stepper:''}${notice}${main}${contact}${actions}${mini}
       ${action('home','返回集市','m-flat m-block')}</div>`;
   }
   function invalidCard(ended,due,s){
@@ -387,7 +409,7 @@
     host.dataset.phase='expired';
     host.querySelector('.st-status')?.remove();
     host.querySelector('.st-board').outerHTML=invalidCard(true,Number(host.dataset.due),s);
-    host.querySelector('.m-both')?.remove();
+    host.querySelector('[data-mk="chat"]')?.remove();
     track('寄存超时',s.name);
     return true;
   }
@@ -397,7 +419,25 @@
       e.preventDefault();e.stopImmediatePropagation();
     }
   },true);
+  const unlockLabel=s=>icon('lock',18)+'模拟凭码'+(rack(s)?'取车':'开柜');
+  function refreshAccess(host,s){
+    const open=openAt(s,minutesAt());
+    const button=host.querySelector('[data-st=unlock]');
+    if(!button || button.disabled===(!open))return open;
+    button.disabled=!open;
+    button.hidden=false;
+    button.innerHTML=open?unlockLabel(s):'暂未开放';
+    host.querySelector('.st-verify').hidden=true;
+    host.querySelector('.st-assigned')?.setAttribute('aria-expanded','false');
+    host.querySelector('.st-help span').textContent=open?readyHint(s):closedHint(s);
+    return open;
+  }
   function refreshTicket(){
+    for(const band of document.querySelectorAll('#mk-view .st-hours')){
+      const s=stations.find(st=>st.zone===band.closest('.st-view')?.dataset.selected);
+      if(s && band.classList.contains('st-shut')===openAt(s,minutesAt()))
+        band.outerHTML=timeBand(s,!band.querySelector('strong'));
+    }
     for(const el of document.querySelectorAll('#mk-view .st-mine [data-deadline]')){
       const due=Number(el.dataset.deadline);
       if(due<=Date.now()){
@@ -408,6 +448,7 @@
     }
     const host=document.querySelector('#mk-view .st-view[data-phase="ready"]');
     if(!host||noLongerValid(host))return;
+    refreshAccess(host,stations.find(st=>st.zone===host.dataset.selected));
     const rest=host.querySelector('.st-deadline b');
     if(rest)rest.textContent=remaining(Number(host.dataset.due));
   }
@@ -474,6 +515,12 @@
     const blocked=door.classList.contains('st-occupied');
     if(ready&&Date.now()>=Number(host.dataset.due)){
       hint.textContent='凭证已过期，请更换取货点重新预约。';
+      return;
+    }
+    const station=stations.find(st=>st.zone===scene.dataset.zone);
+    if(ready&&!refreshAccess(host,station))return;
+    if(!ready&&scene.dataset.phase==='browse'&&!openAt(station,minutesAt())){
+      hint.textContent=closedHint(station);
       return;
     }
     if(ready&&!targeted){
@@ -562,6 +609,6 @@
       }
     }
   });
-  window.campusStation={connect,pickup,order,map,lobby,pickups,panels,restorePanels,teaser,isNight,expired,expiry,refreshTicket};
+  window.campusStation={connect,pickup,order,map,lobby,pickups,panels,restorePanels,teaser,isNight,canAccess,expired,expiry,refreshTicket};
 })();
 

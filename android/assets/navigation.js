@@ -194,7 +194,7 @@
     }
     return {
       list, panel, tab, choices, count, level, suggestions,
-      items: list && [...list.querySelectorAll('[data-mk^="detail:"]')].map(b => b.dataset.mk).join('|'),
+      items: list && [...list.querySelectorAll('[data-mk^="detail:"],.gf-link,.gf-example')].map(b => b.dataset.mk).join('|'),
       height: panel && panel.offsetHeight,
       center: tab && tab.offsetLeft + tab.offsetWidth / 2,
     };

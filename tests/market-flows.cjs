@@ -213,10 +213,14 @@ module.exports = async function checkMarketFlows(browser, target) {
     const icon=await star.locator('path').getAttribute('d');
     await star.click();
     assert.equal(await button(action).getAttribute('aria-pressed'),'true');
-    await click(action.replace('favorite:','detail:'));
+    await star.locator('..').locator('.gf-link').click();
+    const detail=action.replace('favorite:','detail:');
+    assert.equal(await p.locator('.gf-row-item').first().getAttribute('data-mk'),detail);
+    await click(detail);
     assert.equal(await button(action).locator('path').getAttribute('d'),icon);
     assert.match(await button(action).getAttribute('aria-label'),/^取消收藏/);
     await click(action);
+    await click('back');
     await click('back');
     assert.equal(await button(action).getAttribute('aria-pressed'),'false');
     await click('fair:change:stalls');
