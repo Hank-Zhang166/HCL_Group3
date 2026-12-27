@@ -43,7 +43,7 @@ final class XlsxRows {
                 }else while((len=in.read(buffer))!=-1)out.write(buffer,0,len);
                 out.closeEntry();
             }
-            if(tabs!=13)throw new IOException("请使用 4.4 数据采集模板");
+            if(tabs!=13)throw new IOException("请使用 5.0 数据采集模板");
         }
     }
     private XlsxRows(ZipOutputStream out,String xml,int sheet,Output data)throws IOException{

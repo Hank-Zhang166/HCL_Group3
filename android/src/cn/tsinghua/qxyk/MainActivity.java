@@ -252,7 +252,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(()->{
                     recovery=null;exporting=false;shared=saved;
                     getPreferences(MODE_PRIVATE).edit().putString("lastExport",dir.getName()).apply();
-                    signal("saved",dir.getName()+"|"+saved.size()+"|"+failed+"|"+exports.total+"|"+exports.skipped);
+                    signal("saved",dir.getName()+"|"+saved.size()+"|"+failed+"|"+exports.total);
                 });
             }catch(Exception e){
                 Log.e("QXYK","export",e);
@@ -271,7 +271,7 @@ public final class MainActivity extends Activity {
                 a.refresh(null,false,inputs);
                 runOnUiThread(()->{
                     exporting=false;
-                    String summary="本机共 "+a.count+" 份，新增 "+(a.added+a.old)+" 份";
+                    String summary="本机共 "+a.count+" 份，新增 "+a.added+" 份";
                     if(a.duplicates>0)summary+="，跳过重复 "+a.duplicates+" 份";
                     if(a.skipped>0)summary+="，未识别 "+a.skipped+" 份";
                     notice(summary);
@@ -288,7 +288,7 @@ public final class MainActivity extends Activity {
         if(session!=null||exporting)return;
         if(ResearchArchive.lastCount(this)==0){refreshArchive(null,true);return;}
         Uri directory=DocumentsContract.buildDocumentUri("com.android.externalstorage.documents",
-                "primary:Download/清闲易刻");
+                "primary:"+ResearchArchive.DIRECTORY);
         Intent view=new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(directory,DocumentsContract.Document.MIME_TYPE_DIR)
                 .putExtra(DocumentsContract.EXTRA_INITIAL_URI,directory);
@@ -300,7 +300,7 @@ public final class MainActivity extends Activity {
                     .putExtra(DocumentsContract.EXTRA_INITIAL_URI,directory);
             try{startActivityForResult(pickerIntent,13);}
             catch(ActivityNotFoundException|SecurityException missing){
-                Toast.makeText(this,"请在文件管理器打开 下载/清闲易刻",Toast.LENGTH_LONG).show();
+                Toast.makeText(this,"请在文件管理器打开 下载/"+ResearchArchive.FOLDER,Toast.LENGTH_LONG).show();
             }
         }
     }

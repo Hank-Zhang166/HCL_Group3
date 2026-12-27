@@ -1,6 +1,17 @@
 # 版本记录
 
-## [4.4.0](https://github.com/Hank-Zhang166/HCL_Group3/releases/tag/v4.4.0)
+## [5.0.0](https://github.com/Hank-Zhang166/TsingRelay/releases/tag/v5.0.0) · Tsing Relay 课程版
+
+- 在毕业集市点商品先进入摊位。普通搜索保留商品详情入口，可在预约面交时加选同摊商品。已有商品可以直接参加集市。
+- 改进商品转场、连续筛选、收藏和新货提醒。首页不再推荐已成交商品，搜索结果将其排在在售商品之后。
+- 区分会话未读和待取件提醒，按柜机开放时间和存件进度限制操作。可从「我的」重置演示。
+- 细化表单纠错、测试授权和暂停说明，保留课程任务目标，单次记录及汇总表使用 5.0 格式。
+
+### 安装与数据
+
+版本号为 `5.0.0`（`versionCode 500`）。「清闲易刻课程版」使用独立包名 `cn.tsinghua.qxyk.course` 和新签名。可与 4.4.0 同时安装，无需卸载旧版。演示进度和测试记录分别保存。课程版导出至 `Download/清闲易刻课程版/`，原版目录不变。
+
+## [4.4.0](https://github.com/Hank-Zhang166/TsingRelay/releases/tag/v4.4.0)
 
 本仓库首次收录清闲易刻 P4 安卓原型。版本号对应 Android `versionCode 440`。
 

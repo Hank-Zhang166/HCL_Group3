@@ -1504,7 +1504,7 @@
  ${list(link('safety','shield','举报与黑名单','查看处理记录、解除拉黑')+link('recent','clock','浏览足迹','找回最近看过的商品')+link('station','box','校园自取柜','开放时段、柜位和路线'))}
  ${!task&&window.Experiment?list(link('records','test','汇总测试记录','查看总表、合并其他设备的记录')):''}
  ${task||window.studyActive?'':`<div class="m-demo-actions">${studyLink()}${btn('resetDemo',icon('reset',16)+'重置演示','m-study m-demo-reset','aria-haspopup="dialog" aria-controls="mk-reset-demo"')}</div>`}
- ${muted(`${esc(appTitle)} 4.4.0<br>交易仅供演示，数据保存在本机。`)}`;
+ ${muted(`${esc(appTitle)} 5.0.0<br>交易仅供演示，数据保存在本机。`)}`;
   }
   function inventory() {
     const [active,sold]=sales(), archived=db.listings.filter(p=>p.hidden);
@@ -1764,9 +1764,9 @@
       case 'records':{
         if(task||window.studyActive)return status('测试结束后可在「我的」查看汇总。');
         const n=Number(window.Experiment?.recordCount?.()||0);
-        return '<section class="records44"><small>本机累计 · 按测试编号去重</small><h2>'+n+' 份测试记录</h2><p>下载 / 清闲易刻 / 清闲易刻测试汇总.xlsx</p>'+main('lastFiles','打开汇总文件夹')+'</section>'+
+        return '<section class="records44"><small>本机累计 · 按测试编号去重</small><h2>'+n+' 份测试记录</h2><p>下载 / 清闲易刻课程版 / 清闲易刻测试汇总.xlsx</p>'+main('lastFiles','打开汇总文件夹')+'</section>'+
         section('<h2>合并其他手机的记录</h2><p>请参与者在测试结束时选「仅分享本次记录」。收到文件后，保存到这台手机，选择一个或多个 JSON 数据包。录像请按编号单独保管。</p>'+main('collect','选择文件并合并')+
-        muted('也支持由 4.2 或 4.3 版直接导出的单人 XLSX。重复编号略过，原始文件保留。'))+
+        muted('仅支持 5.0 课程版的 JSON 记录。相同编号只保留一份。'))+
         section('<h2>更新汇总表</h2><p>重新生成会用已保留的记录覆盖自动汇总表。手工标注前请另存副本。如多人共用设备，请由主试保管文件。</p>'+btn('rebuild','重新导出全部记录'));
       }
       case 'inbox':

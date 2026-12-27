@@ -560,7 +560,7 @@ function begin(){
  if(!$('qConsent').checked)return warn('参加测试前，请先勾选这一项。',$('qConsent'));
  const variant='X';
  order=protocol.orders[variant];
- config={variant,version:'4.4.0',consent:true,screen:$('qScreen').checked,audio:$('qAudio').checked,experience:$('qExperience').value,
+ config={variant,version:'5.0.0',consent:true,screen:$('qScreen').checked,audio:$('qAudio').checked,experience:$('qExperience').value,
    platform:$('qPlatform').value,role:$('qRole').value,alertExp:$('qAlertExp').value,lockerExp:$('qLockerExp').value,
    batch:$('qPilot').checked?'预测试':'正式测试'};
  av=config.screen&&config.audio;
@@ -911,14 +911,13 @@ function close(){
  if(reset)window.marketReset(0);
 }
 function result(raw){
- const [id,count,interrupted,total,legacySkipped]=raw.split('|');code=id;
+ const [id,count,interrupted,total]=raw.split('|');code=id;
  const video=count==='2';
  screen('saved',title('清闲易刻 · 用户测试')+'<div class="q-hero">'+icon('tick',36)+'</div><h1>记录已保存</h1><p>感谢参与！本次编号 <b>'+esc(id)+'</b>。'+(stageLimit?'任务限时已到，未做完的题单独标记。':'')+'</p>'+
- panel('<h2>'+icon('folder')+' 下载 / 清闲易刻</h2><div class="q-report-file"><b>清闲易刻测试汇总.xlsx</b><small>本机累计 '+(Number(total)||1)+' 份记录</small></div>'+
+ panel('<h2>'+icon('folder')+' 下载 / 清闲易刻课程版</h2><div class="q-report-file"><b>清闲易刻测试汇总.xlsx</b><small>本机累计 '+(Number(total)||1)+' 份记录</small></div>'+
  (video?'<span class="q-file">'+esc(id)+' / '+esc(id)+'.mp4</span>':''))+
  ((av&&!video)||interrupted==='true'?'<div class="q-error">音视频未完整保存，请告知主试并保留表格。</div>':
   (av&&video&&!detected?'<div class="q-info">本次没有检测到明显的声音。请打开文件夹播放视频，如听不到说话声，请告知主试并保留表格。</div>':''))+
- (Number(legacySkipped)>0?'<div class="q-info">部分旧表未合并。请在「我的」中手动导入。</div>':'')+
  '<p>汇总表含其他场次，请勿转发。下方分享按钮只发送你的 JSON 数据包'+(video?'及本次 MP4 录像':'')+'，主试可在「我的」导入数据包。</p>'+error+
  tail(main('folder',icon('folder')+'打开所在文件夹')+b('share',icon('share',18)+'仅分享本次记录','q-neutral')+b('close','返回集市')));
 }
@@ -933,7 +932,7 @@ window.studySignal=(name,data)=>{
   studyError=true;sheet('interrupted','<h1>录制已中断</h1><p>'+esc(data)+'。请结束本场，记录会标注异常。</p>'+main('partial','保存已有记录并结束')+b('discard','删除本次记录'));
  }else if(name==='deleted'){close()}
  else if(name==='saved'){result(data)}
- else if(name==='folderError'){warn(data||'请到手机文件管理器的下载目录中找到「清闲易刻」。')}
+ else if(name==='folderError'){warn(data||'请到手机文件管理器的下载目录中找到「清闲易刻课程版」。')}
  else if(name==='retry'||name==='recover'){
   screen('recover','<h1>有一份记录等待保存</h1><p>'+(name==='retry'?esc(data):'上次测试意外中止。可恢复已有操作记录，未完成编码的录像可能无法恢复。')+'</p>'+main('retry','保存到下载目录')+b('erase','删除这份记录','q-red'));
  }
