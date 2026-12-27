@@ -1,4 +1,6 @@
-# 清闲易刻 · 校园二手集市
+# 清闲易刻 · Tsing Relay
+
+校园二手集市　·　*A Campus Secondhand Marketplace*
 
 [![构建与回归测试](https://github.com/Hank-Zhang166/HCL_Group3/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Hank-Zhang166/HCL_Group3/actions/workflows/ci.yml)
 [![版本](https://img.shields.io/badge/Android-v4.4.0-762784)](https://github.com/Hank-Zhang166/HCL_Group3/releases/tag/v4.4.0)
@@ -35,7 +37,7 @@
 ./android/build.ps1
 ```
 
-调试包位于 `build/qingxianyike-debug.apk`。调试签名独立，请用专用模拟器或测试机，以免影响正式采集。运行下面的回归测试还需要 Node.js 24 和 Microsoft Edge。
+调试包位于 `build/TsingRelay-debug.apk`。调试签名独立，请用专用模拟器或测试机，以免影响正式采集。运行下面的回归测试还需要 Node.js 24 和 Microsoft Edge。
 
 ```powershell
 npm ci

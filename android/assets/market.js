@@ -320,6 +320,7 @@
   const muted = (text) => `<span class="m-note">${text}</span>`;
   const status = (text) => `<span class="m-info">${text}</span>`;
   const tabs = ['home', 'wishes', 'publish', 'inbox', 'profile'];
+  const appTitle = document.title;
   const titles = {
     home: '清闲易刻',
     search: '逛集市',
@@ -1503,7 +1504,7 @@
  ${list(link('safety','shield','举报与黑名单','查看处理记录、解除拉黑')+link('recent','clock','浏览足迹','找回最近看过的商品')+link('station','box','校园自取柜','开放时段、柜位和路线'))}
  ${!task&&window.Experiment?list(link('records','test','汇总测试记录','查看总表、合并其他设备的记录')):''}
  ${task||window.studyActive?'':`<div class="m-demo-actions">${studyLink()}${btn('resetDemo',icon('reset',16)+'重置演示','m-study m-demo-reset','aria-haspopup="dialog" aria-controls="mk-reset-demo"')}</div>`}
- ${muted('清闲易刻 4.4 · 交易原型，数据保存在本机。')}`;
+ ${muted(`${esc(appTitle)} 4.4.0<br>交易仅供演示，数据保存在本机。`)}`;
   }
   function inventory() {
     const [active,sold]=sales(), archived=db.listings.filter(p=>p.hidden);
@@ -1848,7 +1849,7 @@
     watchExpiry(unread.until);
     const title = page==='wish'&&editingWish?'修改新货提醒':page==='fairListing'&&get().event?'管理毕业集市':titles[page];
     view.dataset.screen=page;
-    document.title = `${title} · 清闲易刻`;
+    document.title = page === 'home' ? appTitle : `${title} · ${appTitle}`;
     const head =
       page === 'home'
         ? `<header class="m-top"><span class="m-brand">${icon('store', 23)}</span><span class="m-word">清闲易刻</span>${btn('residence',icon('pin',13)+'<span>'+esc(nc.short[nc.places.indexOf(db.profile.residence)]||'居住区')+'</span>','nc-loc','aria-label="更改我的居住区"')}<span class="m-push"></span>${studyLink()}</header>`
