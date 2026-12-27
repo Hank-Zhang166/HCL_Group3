@@ -30,10 +30,14 @@
 /* Each shortcut keeps its touch area when the check mark appears. */
 #market .gf-quick{
   display:grid;border-top:1px solid #eae4eb;
-  grid-template-columns:minmax(max-content,1.1fr) minmax(max-content,1.1fr) minmax(max-content,1fr) minmax(max-content,.8fr);
+  grid-template-columns:repeat(3,minmax(max-content,1fr)) minmax(max-content,.76fr);
+  --check-size:13px;
 }
 #market .gf-quick button{min-height:44px;white-space:nowrap}
-#market .gf-quick button:first-child{justify-content:flex-start}
+/* Mirror the check's width, so the text itself stays centered even when selected. */
+#market .gf-quick .gf-chip{justify-content:center;gap:2px}
+#market .gf-quick .gf-chip::before{content:'';width:var(--check-size)}
+#market .gf-quick .gf-chip svg{width:var(--check-size);height:var(--check-size)}
 #market .gf-quick .gf-more{justify-content:flex-end}
 #market .gf-chip[aria-pressed=false] svg{visibility:hidden}
 #market .gf-chip{font-size:13px;font-weight:500;min-height:40px;gap:3px;color:#524659}
@@ -143,6 +147,8 @@
 @media(max-width:360px){
   #market .gf-hero .gf-body{padding-left:13px}
   #market .gf-chip{font-size:12px;gap:2px}
+  #market .gf-quick{--check-size:11px}
+  #market .gf-quick .gf-chip{gap:1px}
   #market .gf-quick .gf-more{font-size:12px}
   #market .gf-copy{padding:9px 8px}
   #market .gf-copy b{font-size:13px}

@@ -126,7 +126,7 @@
     for (const ch of key) value = (value * 31 + ch.charCodeAt(0)) % 8999;
     return 1000 + value;
   }
-  function room(s, phase, assigned=-1) {
+  function room(s, phase, assigned=-1, storing=false) {
     const isRack = rack(s);
     const slots = isRack ? 3 : 6;
     const occupied=reservations(s);
@@ -155,9 +155,9 @@
         <div class="st-lockers${isRack?' st-bikes':''}">${doors}</div>
         ${control('owl','<img src="station-owl.svg" alt="">','st-owl','aria-label="查看取件说明" aria-expanded="false"')}
         <div class="st-keypad-hint">取件指南</div>
-        ${phase==='pending'?'<div class="st-parcel st-moving"><i></i><b></b></div>':''}
+        ${storing&&!isRack?'<div class="st-parcel st-moving"><i></i><b></b></div>':''}
       </div>
-      <div class="st-help" role="status">${icon('box',16)}<span>${phase==='ready'?'点亮起的'+(isRack?'车位':'柜门')+'，模拟出示取件码':phase==='pending'?'摊主正在寄存，取件码稍后生成':phase==='done'?'已取走物品，凭证自动作废':'轻触'+(isRack?'车位':'柜门')+'查看状态，点小鸮看指南'}</span></div>
+      <div class="st-help" role="status">${icon('box',16)}<span>${phase==='ready'?'点亮起的'+(isRack?'车位':'柜门')+'，模拟出示取件码':phase==='pending'?(storing?'存好后，取件位置会亮起':'摊主确认后开始存件'):phase==='done'?'已取走物品，凭证自动作废':'轻触'+(isRack?'车位':'柜门')+'查看状态，点小鸮看指南'}</span></div>
       <div class="st-explain" hidden><div><b>怎样取件？</b>摊主存好后，在首页点「自取柜」查看取件码。点开对应的商品，模拟${isRack?'取车':'开柜'}。</div></div>
     </div>`;
   }
@@ -221,7 +221,7 @@
     const info=pickupInfo(id,o);
     const {s,phase,due}=info;
     const ready=phase==='ready',ended=phase==='expired';
-    const status=ended?'已超时':ready?remaining(due):'待存件';
+    const status=ended?'已超时':ready?remaining(due):o.acceptedAt?'待存件':'待确认';
     const link=ended?'查看详情':ready?(rack(s)?'去取车':'去取件'):'查看进度';
     return action('order:'+label(id),`
       <span class="st-line"><strong class="st-place">${label(s.name)}</strong>
@@ -245,7 +245,7 @@
     return `<div class="st-view st-lobby">
       ${pickups()}
       <section class="st-locations">
-        <div class="st-line"><h2>附近自取柜</h2><span class="st-subtle">查看柜位和路线</span></div>
+        <div class="st-line"><h2>查看附近的自取柜</h2></div>
         <div class="st-choice-list">${choices().map(s=>`<div class="st-nearby st-view" data-selected="${s.zone}">
           ${control('nearby',siteInfo(s)+icon('down',17),'st-toggle','aria-expanded="false"')}
           <div class="st-site-info" hidden></div>
@@ -338,12 +338,12 @@
       <strong>${bikes?'自行车寄放':'自取柜'} · ${choices(bikes).length} 处可选</strong>
       <small>含 24 小时开放${bikes?'车架':'自取柜'} · 存入后凭码取</small></span>${icon('arrow')}`,'st-teaser');
   }
-  function order(p,o,mini,review) {
+  function order(p,o,mini,review,notice) {
     const info=pickupInfo(p.id,o);
     const {s,i,due,phase}=info;
     const active=phase==='ready'||phase==='pending';
-    const labels=['待存件','待取件','已完成'];
-    const index=['pending','ready','done'].indexOf(phase);
+    const labels=['待确认','待存件','待取件','已完成'];
+    const index=phase==='pending'?(o.acceptedAt?1:0):phase==='ready'?2:3;
     const stepper=`<div class="st-status" aria-label="寄存进度">${labels.map((t,k)=>
       `<span class="${k<index||phase==='done'?'st-past':k===index?'st-now':''}"><i>${k<index||phase==='done'?icon('check',14):k+1}</i>${t}</span>`).join('')}</div>`;
     let main='';
@@ -355,16 +355,15 @@
         <div class="st-route-slot" hidden></div>
         ${phase==='ready'?`${ticket(info)}
         <div class="st-deadline"><b>${remaining(due)}</b><span>${asTime(due)} 前取</span></div>`:''}
-        ${room(s,phase,i)}
-        <div class="st-content">
-        ${phase==='pending'?'<b>等待摊主存件</b><p>存好后，取件码会显示在这里，也可以在首页的「自取柜」里查看。</p>':
-           `<div class="st-pickup-controls">
+        ${room(s,phase,i,phase==='pending'&&!!o.acceptedAt)}
+        ${phase==='pending'?'':`<div class="st-content">
+           <div class="st-pickup-controls">
            ${control('unlock',icon('lock',18)+'模拟凭码'+(rack(s)?'取车':'开柜'),'m-btn m-fill m-block')}
            <div class="st-verify" hidden><strong>已核验 · 请检查实物</strong><p>核对${label(p.name)}的成色与描述。发现问题，请先联系摊主。</p>
            ${action('complete','已验货，确认取走','m-btn m-fill m-block')}
            ${action('chat','有疑问，联系摊主','m-btn m-block')}</div>
-           </div>`}
-        </div>
+           </div>
+        </div>`}
       </div>`;
     }else if(phase==='done'){
       main=`<div class="st-receipt"><div class="st-stamp">${icon('check',25)}</div><h2>已完成取件</h2>
@@ -373,7 +372,7 @@
         ${review?`<span>已评价 ${Number(review.score)} 星 · ${label(review.truth)}</span>${action('trust','查看更新后的信誉','m-flat')}`:action('review','评价这次交易','m-btn m-fill m-block')}</div>`;
     }else main=invalidCard(phase==='expired',due,s);
     return `<div class="st-view" data-selected="${s.zone}" data-due="${due}" data-phase="${phase}">
-      ${index>=0?stepper:''}${main}${mini}
+      ${index>=0?stepper:''}${notice}${main}${mini}
       ${active?`<div class="m-row m-both">${action('pickup','更换取件位置')}${action('cancel','取消预约','m-flat')}</div>`:''}
       ${action('home','返回集市','m-flat m-block')}</div>`;
   }
@@ -484,7 +483,7 @@
       return;
     }
     if(blocked||scene.dataset.phase==='pending'){
-      hint.textContent=blocked?name+' 使用中，不可开启。':'摊主还在寄存，完成后可查看取件码。';
+      hint.textContent=blocked?name+' 使用中，不可开启。':'存件完成后才能取件。';
       track('查看柜位',name+' · '+(blocked?'已占用':'待存件'));
       return;
     }

@@ -153,7 +153,7 @@ async function checkStall(b){
  for(const row of rows){assert.equal(row.stage,stage); assert.equal(row.time,time);assert.deepEqual(row.ids,ids);assert.equal(row.ticket,rows[0].ticket)}console.log('paired',stage,time)};
  const enter=async()=>{await click('graduation');if(await p.isVisible('#gf-query')){await p.fill('#gf-query','今天撤摊 风扇');await click('fair:focus:A01')}}
  const pick=async()=>{await click('fair:pick:'+ids[0]);await click('fair:pick:'+ids[1]);await click('bundle:'+ids.join(','));};
- const inbox=async()=>{await click('home');await click('inbox');assert.equal(await p.locator('[data-mk="order:dorm-0-3"]').count(),1);assert.equal(await p.locator('[data-mk="order:dorm-10-3"]').count(),0);await snap('inbox');await click('order:dorm-0-3')};
+ const inbox=async()=>{await click('home');await click('inbox');await click('inboxAt:orders');assert.equal(await p.locator('[data-mk="order:dorm-0-3"]').count(),1);assert.equal(await p.locator('[data-mk="order:dorm-10-3"]').count(),0);await snap('inbox');await click('order:dorm-0-3')};
  await enter();await pick();await snap('bundle');await p.click('.q-choose');for(let i=0;i<3;i++)await p.press('#qHour','ArrowDown');
  assert.ok(await p.isDisabled('[data-q="picker-time"]'));
  await p.click('[data-q="picker-close"]');
@@ -196,6 +196,7 @@ async function checkDeadlines(b){
 (async()=>{const b=await chromium.launch({channel:'msedge',headless:true});try{
  const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);
  await require('./navigation.cjs')(b,target);
+ await require('./feed.cjs')(b,target);
  await require('./market-flows.cjs')(b,target);
  await require('./pickup-notices.cjs')(b,target);
  console.log('ALL PASSED');

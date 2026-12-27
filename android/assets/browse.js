@@ -121,7 +121,7 @@
     return f.path.every((name,i)=>name===path[i+1]);
   }
   const button=(id,label,cls='',attrs='')=>'<button type="button" data-mk="browse:'+esc(id)+'" class="'+cls+'" '+attrs+'>'+label+'</button>';
-  function hierarchy(current,available,counts,showNumbers){
+  function hierarchy(current,available,counts,home){
     if(!current.length)return '';
     const all=key(current),leaf=!children.has(all);
     const parentTrail=leaf?current.slice(0,-1):current;
@@ -131,19 +131,21 @@
       const last=i===current.length-1;
       return (i?icon('arrow',11):'')+(last?'<strong aria-current="page">'+esc(part)+'</strong>':button('go/'+key(current.slice(0,i+1)),esc(part),'br-ancestor'));
     }).join('');
+    const count=home?'<small class="br-count" aria-live="polite">'+(counts.get(all)||0)+' 件</small>':'';
     const siblings=[...children.get(branch)||[]];
     if(available.has(branch+'/其他'))siblings.push('其他');
     const options=siblings.filter(label=>available.has(branch+'/'+label)||label===current.at(-1)).map(label=>{
       const k=branch+'/'+label,selected=k===all;
-      const info=showNumbers?'<small>'+(counts.get(k)||0)+'</small>':'';
+      const info=home?'<small>'+(counts.get(k)||0)+'</small>':'';
       return button(selected?toParent:'go/'+k,esc(label)+info+(selected?icon('check',13):children.has(k)?icon('arrow',12):''),
         'br-option'+(selected?' br-selected':''),'aria-pressed="'+selected+'"');
     }).join('');
-    return '<section class="br-level"><div class="br-summary">'+button(toParent,icon('back',16),'br-back','aria-label="返回上级分类"')+
-      '<nav aria-label="分类路径" class="br-crumbs">'+crumbs+'</nav>'+button('go/','清空','br-clear','aria-label="清空分类"')+'</div>'+
+    const back=home?'':button(toParent,icon('back',16),'br-back','aria-label="返回上级分类"');
+    return '<section class="br-level"><div class="br-summary">'+back+
+      '<nav aria-label="分类路径" class="br-crumbs">'+crumbs+'</nav>'+count+button('go/','清空','br-clear','aria-label="清空分类"')+'</div>'+
       (options?'<div class="br-branches">'+options+'</div>':'')+'</section>';
   }
-  function drawer(f,mode,available){
+  function drawer(f,mode,available,total,current){
     if(!mode)return '';
     let body='',label='';
     if(mode==='index'){
@@ -171,7 +173,8 @@
         if(drawers.get(f)?.invalid)body+='<div role="alert" class="br-invalid">请输入 0.01 至 999999 元之间的金额，最多两位小数。</div>';
       }
     }
-    return '<div class="br-drawer"><div class="br-drawer-top"><b>'+label+'</b>'+button('close','收起'+icon('close',14),'br-clear')+'</div>'+body+'</div>';
+    const hits=mode==='index'||current.length?'':'<small aria-live="polite">'+total+' 件</small>';
+    return '<div class="br-drawer" data-mode="'+mode+'"><div class="br-drawer-top"><b>'+label+'</b>'+hits+button('close','收起'+icon('close',14),'br-clear')+'</div>'+body+'</div>';
   }
   function panel(f,allItems,page){
     const home=page==='home';
@@ -208,19 +211,23 @@
     if(Number(f.dist)<3000)badges.push(['dist',number(f.dist)+' 米内']);
     const active=f.grade||badges.length||(f.sort&&f.sort!=='综合');
     const selected=badges.map(([k,v])=>button('remove/'+k,v+icon('close',13),'br-tag','aria-label="移除'+v+'限制"')).join('');
-    const status=active||current.length?'<div class="br-status"><b aria-live="polite">'+total+' 件商品</b>'+selected+(active?button('clear',icon('clean',14)+'重置','br-reset'):'')+'</div>':'';
-    return '<section class="br-browser">'+rootsUI+branches+toolbar+drawer(f,mode,available)+status+'</section>';
+    const count=current.length || (mode && mode!=='index')?'':'<b aria-live="polite">'+total+' 件商品</b>';
+    const status=active?'<div class="br-status">'+count+selected+button('clear',icon('clean',14)+'重置','br-reset')+'</div>':'';
+    return '<section class="br-browser">'+rootsUI+branches+toolbar+drawer(f,mode,available,total,current)+'</section>'+status;
   }
   function act(id,f){
     const [action,...args]=String(id).split('/');
     const v=args[0];
     const prev=drawers.get(f)?.mode;
-    drawers.delete(f);
-    // Keep the selected row and its choices together, even below a study banner.
-    if(typeof document!=='undefined'&&['go','open','apply','grade','max','dist','sort'].includes(action)){
+    // Presets apply immediately. Only a panel toggle or category navigation
+    // closes the open picker. Replacing an invalid budget clears its error.
+    if(['go','open','close'].includes(action))drawers.delete(f);
+    else if(prev==='max' && ['max','apply','remove','clear'].includes(action))drawers.set(f,{mode:prev});
+    if(typeof document!=='undefined' && (action==='go' || (action==='open' && prev!==v))){
       requestAnimationFrame(()=>{
         const panel=document.querySelector('#mk-view .br-browser');
-        if(!panel)return;
+        if(!panel || (panel.dataset.pin && panel.dataset.pin!=='normal'))return;
+        if(action==='go' && panel.dataset.pin && panel.querySelector('.br-selected') && innerHeight>530)return;
         const bounds=panel.getBoundingClientRect();
         const height=window.visualViewport?.height||window.innerHeight;
         const safe=Math.max(0,document.querySelector('#qBar')?.getBoundingClientRect().bottom||0)

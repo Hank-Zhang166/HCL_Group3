@@ -17,7 +17,9 @@ module.exports = async function checkMarketFlows(browser, target) {
     await click('profile');
     assert.equal(await button('inboxAt:orders').locator('b').innerText(),'2');
     await click('inboxAt:orders');
-    assert.equal(await p.locator('#mk-orders + .m-list button').count(),2);
+    assert.equal(await p.locator('.mi-order').count(),2);
+    assert.equal(await button('order:dorm-4-0').count(),0);
+    await click('orderHistory');
     assert.match(await button('order:dorm-4-0').innerText(),/已超时/);
     await click('order:dorm-4-0');
     assert.match(await button('pickup').innerText(),/重新预约/);
@@ -26,10 +28,11 @@ module.exports = async function checkMarketFlows(browser, target) {
     await click('book');
     await click('home');
     assert.match(await button('inboxAt:orders').innerText(),/3 笔/);
-    await click('inbox');
-    assert.equal(await p.locator('#mk-orders + .m-list button').count(),3);
+    await click('inboxAt:orders');
+    assert.equal(await p.locator('.mi-order').count(),3);
     assert.equal(await p.locator('[data-mk="order:dorm-4-0"]').count(),1);
 
+    await click('inboxAt:threads');
     await click('chat:headphones');
     await fill('msg','能试音吗？');
     await click('back');
@@ -51,6 +54,7 @@ module.exports = async function checkMarketFlows(browser, target) {
     assert.doesNotMatch(await button('chat:headphones').innerText(),/草稿/);
     await p.evaluate(()=>{marketReset(11);marketReset(0)});
     await click('inbox');
+    await click('inboxAt:threads');
     assert.equal(await p.locator('.x-draft-label').count(),0);
 
     await click('publish');
@@ -156,11 +160,14 @@ module.exports = async function checkMarketFlows(browser, target) {
     }
     await click('time:19:00');
     await click('book');
+    assert.equal(await p.innerText('.m-pending strong'),'等待摊主确认');
     await p.waitForFunction(()=>marketSnapshot().db.orders['dorm-0-3'].stage==='ready');
+    assert.equal(await p.locator('.m-pending').count(),0);
     await click('meet');
     assert.equal(await p.locator('#mk-day option').count(),1);
     await click('back');
     await click('inbox');
+    await click('inboxAt:threads');
     await click('chat:headphones');
     await click('meet');
     assert.equal(await p.locator('#mk-day option').count(),3);
@@ -183,11 +190,19 @@ module.exports = async function checkMarketFlows(browser, target) {
     await summary.click();
     const shortcuts=p.locator('.gf-quick button');
     const positions=()=>shortcuts.evaluateAll(els=>els.map(e=>[e.offsetLeft,e.offsetTop,e.offsetWidth]));
+    const centered=()=>p.locator('.gf-quick .gf-chip').evaluateAll(buttons=>buttons.every(button=>{
+      const range=document.createRange();
+      range.selectNodeContents(button.firstChild);
+      const text=range.getBoundingClientRect(),box=button.getBoundingClientRect();
+      return Math.abs((text.left+text.right)-(box.left+box.right))<2;
+    }));
     const initial=await positions();
+    assert.ok(await centered(),'quick filters off center');
     for(const choice of ['today','cap:30','deals']){
       await click('fair:'+choice);
       assert.equal(await button('fair:'+choice).getAttribute('aria-pressed'),'true');
       assert.deepEqual(await positions(),initial,'quick filters shifted');
+      assert.ok(await centered(),'check mark displaced the text');
     }
     await click('fair:clear');
     await click('fair:options');
