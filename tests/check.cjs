@@ -23,19 +23,19 @@ async function assess(browser,bit){
  p.setDefaultTimeout(4500);
  const wait=ms=>p.waitForTimeout(ms);
  const find=a=>a.startsWith('@')?'[data-q="'+a.slice(1)+'"]':/^[#\.\[]/.test(a)?a:'[data-mk="'+a+'"]';
+ // Exercise the controls a participant can actually reach, including the in-app pickers.
  const click=async a=>{
-   const sel=find(a);
-   await p.waitForFunction(sel=>[...document.querySelectorAll(sel)].some(e=>e.getClientRects().length&&!e.disabled),sel);
-   await p.evaluate(sel=>{const e=[...document.querySelectorAll(sel)].find(e=>e.getClientRects().length&&!e.disabled);
-     e.scrollIntoView({block:'center',behavior:'instant'});e.click()},sel);
-   await wait(55)
+   await p.locator(find(a)).filter({visible:true}).first().tap();
+   await wait(55);
  };
  const type=async(id,v)=>{
-   await p.evaluate(([id,v])=>{
-    const e=document.querySelector(id==='__max'?'#br-max':'#mk-'+id);if(!e)throw Error('missing field '+id);
-    e.value=v;if(e.value!==v)throw Error('invalid field '+id+' = '+v);
-    e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));
-   },[id,v]);await wait(70);
+   const el=p.locator(id==='__max'?'#br-max':'#mk-'+id);
+   if(await el.evaluate(e=>e.tagName==='SELECT')){
+     const option=await el.evaluate((field,value)=>[...field.options].find(o=>o.value===value).text,v);
+     await el.locator('..').locator('.q-choose').tap();
+     await p.locator('#qOptions').getByRole('button',{name:option,exact:true}).tap();
+   }else await el.fill(v);
+   await wait(70);
  };
  const actions=async(...args)=>{for(const a of args){if(Array.isArray(a))await type(...a);else if(typeof a==='number')await wait(a);else await click(a)}};
  const logs=()=>p.evaluate(()=>testLog);
@@ -55,7 +55,16 @@ async function assess(browser,bit){
      assert.equal(judged.grade,!incomplete?'A':[4,6,10].includes(k)?'B':'C');
      assert.equal(await p.locator('#qCover').getByText(/提交未达标|判据|任务成功|你做错了/).count(),0);
    }
+   if(k===1||k===4){
+     await click('@next');
+     assert.ok(await p.locator('.q-range:not(.q-sure)[aria-invalid=true]+.q-line+#qError').isVisible());
+   }
    await click('@score6');
+   if(k===4){
+     assert.ok(await p.locator('#qError').isHidden());
+     await click('@next');
+     assert.ok(await p.locator('.q-sure[aria-invalid=true]+.q-line+#qError').isVisible());
+   }
    if(formal)await click('@sure4');
    await click('@next');
    console.log('OK',bit,k);
@@ -69,7 +78,7 @@ async function assess(browser,bit){
    assert.equal(await p.evaluate(()=>marketSnapshot().page),k===11?'inbox':k===8?'detail':'home');
    if(k===4){
     await actions('browse:go/运动','browse:go/运动/装备','browse:go/运动/装备/球拍','browse:go/运动/装备/球拍/网球拍','browse:open/max','browse:max/100','browse:open/dist','browse:dist/500');
-    await actions('browse:open/max',['__max','120'],'browse:apply','detail:sport-7-2',...(incomplete?[]:['trust']),'meet','time:19:00','book',1820);
+    await actions('browse:open/max',['__max','120'],'browse:apply','browse:close','detail:sport-7-2',...(incomplete?[]:['trust']),'meet','time:19:00','book',1820);
     await actions('meet','time:19:30','book',1820);
    }else if(k===5){
     await actions('publish','sampleData',['description',incomplete?'内页整洁，可当面核对。':'封面有折角，内页整洁，可当面核对。'],['price','21'],'preview','confirmPublish');
@@ -78,15 +87,33 @@ async function assess(browser,bit){
     await actions('wishes','newWish','keyword:羽毛球拍',['budget','50'],['days','14'],'saveWish');
     await match('羽毛球拍');await click('detail:pair');if(incomplete)await click('back');
    }else if(k===7){
-    await click('graduation');await p.fill('#gf-query','今天撤摊 30元内 风扇');await actions('fair:focus:A01','fair:pick:dorm-0-3');
-    if(!incomplete)await click('fair:pick:dorm-10-3');
+    if(incomplete){
+      await click('graduation');await p.fill('#gf-query','今天撤摊 30元内 风扇');
+      await actions('fair:focus:A01:dorm-0-3','fair:pick:dorm-0-3');
+    }else{
+      await actions('search',['query','风扇'],'detail:dorm-0-3','meet','time:19:00','addFromStall','fair:pick:dorm-10-3');
+    }
     await actions('bundle:dorm-0-3'+(incomplete?'':',dorm-10-3'),'book',1800);
    }else if(k===8){
-    assert.equal(await p.evaluate(()=>marketSnapshot().pid),'cup');await actions('pickup',incomplete?'[data-st="site"][data-site="B"]':'[data-st="site"][data-site="A"]','book','[data-st=unlock]','complete');
+    assert.equal(await p.evaluate(()=>marketSnapshot().pid),'cup');
+    await actions('pickup',incomplete?'[data-st="site"][data-site="B"]':'[data-st="site"][data-site="A"]','book');
+    if(incomplete){
+      await p.waitForFunction(()=>marketSnapshot().db.orders.cup.stage==='change');
+      assert.match(await p.locator('.st-view').innerText(),/23:00/);
+      assert.equal(await p.locator('.st-ticket,[data-st=unlock],[data-mk=complete]').count(),0);
+      assert.ok(await p.locator('.st-view [data-mk=pickup]').isVisible());
+    }else await actions('[data-st=unlock]','complete');
    }else if(k===9){
-    await actions('inventory','change:text-74');assert.equal(await p.locator('#mk-fair-price').isVisible(),false);await actions('#mk-event',['fair-price','24'],['fair-day',incomplete?'30':'29'],'preview','confirmPublish');
+    if(incomplete){
+      await actions('inventory','change:text-74');
+      assert.equal(await p.locator('#mk-fair-price').isVisible(),false);
+      await actions('#mk-event',['fair-price','24'],['fair-day','30'],'preview','confirmPublish');
+    }else await actions('graduation','inventory','fairListing:text-74',['fair-price','24'],['fair-day','29'],'saveFair');
    }else if(k===10){
-    await actions('wishes','editWish:seed-tennis',['budget','150'],'saveWish','matches:seed-tennis');if(!incomplete)await click('favorite:sport-7-1');
+    if(incomplete)await actions('wishes','editWish:seed-tennis');
+    else await actions('wishes','newWish',['keyword','网球拍'],['budget','100'],'saveWish');
+    await actions(['budget','150'],'saveWish','matches:seed-tennis');
+    if(!incomplete)await click('favorite:sport-7-1');
    }else if(k===11){
     await actions('chat:headphones','report','[name="ncReason"][value="0"]');if(!incomplete)await click('#nc-do');await click('fileReport');
    }else throw Error('unknown task '+k);
@@ -153,8 +180,13 @@ async function checkStall(b){
  for(const row of rows){assert.equal(row.stage,stage); assert.equal(row.time,time);assert.deepEqual(row.ids,ids);assert.equal(row.ticket,rows[0].ticket)}console.log('paired',stage,time)};
  const enter=async()=>{await click('graduation');if(await p.isVisible('#gf-query')){await p.fill('#gf-query','今天撤摊 风扇');await click('fair:focus:A01')}}
  const pick=async()=>{await click('fair:pick:'+ids[0]);await click('fair:pick:'+ids[1]);await click('bundle:'+ids.join(','));};
- const inbox=async()=>{await click('home');await click('inbox');assert.equal(await p.locator('[data-mk="order:dorm-0-3"]').count(),1);assert.equal(await p.locator('[data-mk="order:dorm-10-3"]').count(),0);await snap('inbox');await click('order:dorm-0-3')};
- await enter();await pick();await snap('bundle');await p.click('.q-choose');for(let i=0;i<3;i++)await p.press('#qHour','ArrowDown');await p.click('[data-q="picker-time"]');await click('book');assert.match(await p.innerText('#mk-error'),/撤摊/);
+ const inbox=async()=>{await click('home');await click('inbox');await click('inboxAt:orders');assert.equal(await p.locator('[data-mk="order:dorm-0-3"]').count(),1);assert.equal(await p.locator('[data-mk="order:dorm-10-3"]').count(),0);await snap('inbox');await click('order:dorm-0-3')};
+ await enter();await pick();await snap('bundle');await p.click('.q-choose');for(let i=0;i<3;i++)await p.press('#qHour','ArrowDown');
+ assert.ok(await p.isDisabled('[data-q="picker-time"]'));
+ await p.click('[data-q="picker-close"]');
+ // A stale form must still be rejected independently of the picker.
+ await p.locator('#mk-time').evaluate(el=>{el.value='21:30'});
+ await click('book');assert.match(await p.innerText('#mk-error'),/撤摊/);
  await click('time:19:00');await click('book');await check('pending','19:00');await p.waitForFunction(()=>marketSnapshot().db.orders['dorm-0-3'].stage==='ready');await check('ready','19:00');await inbox();
  await click('meet');await click('time:20:00');await click('book');await check('pending','20:00');await p.waitForFunction(()=>marketSnapshot().db.orders['dorm-0-3'].stage==='ready');await check('ready','20:00');await snap('reschedule');
  await click('home');await enter();assert.equal(await p.locator('.gf-in-use').count(),2);assert.equal(await p.locator('[data-mk="fair:pick:dorm-0-3"]').count(),0);await click('order:dorm-10-3');await click('cancel');await snap('cancel');await click('doCancel');await snap('canceled');
@@ -189,5 +221,13 @@ async function checkDeadlines(b){
  }finally{await p.close();}
 }
 (async()=>{const b=await chromium.launch({channel:'msedge',headless:true});try{
- const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);console.log('ALL PASSED');
+ const slots=await Promise.all([assess(b,0),assess(b,1),checkStall(b),checkDeadlines(b)]);assert.deepEqual(slots.slice(0,2),['X','X']);
+ await require('./feedback.cjs')(b,target,bridge);
+ await require('./trade-lifecycle.cjs')(b,target,bridge);
+ await require('./fair-and-alerts.cjs')(b,target);
+ await require('./navigation.cjs')(b,target);
+ await require('./feed.cjs')(b,target);
+ await require('./market-flows.cjs')(b,target);
+ await require('./pickup-notices.cjs')(b,target);
+ console.log('ALL PASSED');
 }finally{await b.close()}})().catch(e=>{console.error(e.toString());process.exitCode=1});

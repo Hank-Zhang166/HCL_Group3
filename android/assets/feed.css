@@ -1,0 +1,57 @@
+/* The bar keeps its place in layout. Only the visible controls move, so
+   revealing the full bar does not push products away from the user's finger. */
+#market #mk-view:is([data-screen=home],[data-screen=search],[data-screen=graduation]) .m-stack{overflow-anchor:none}
+#market .feed-end{
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  color:var(--muted);font-size:12px;min-height:calc(28px + var(--end-room,0px));
+}
+#market .feed-end::before,#market .feed-end::after{content:'';width:30px;height:1px;background:#ddd6dd}
+#market .feed-end+.m-note{margin-top:-9px;text-align:center}
+@media(min-height:531px){
+  #market .feed-bar{
+    position:sticky;top:var(--study-height,0px);align-self:start;
+    background:#f8f7f6;z-index:5;--feed-shift:0px;
+    translate:0 var(--feed-shift);
+  }
+  #market #mk-view[data-screen=graduation]>.m-header{background:#f8f7f6}
+  #market .gf-filters.feed-bar{
+    top:calc(var(--study-height,0px) + 62px + var(--feed-gap,55px));z-index:3;
+  }
+  #market .br-browser.feed-bar+.br-status{margin-top:-8px}
+  #market .feed-bar.x-search-head[data-pin=compact]{--feed-shift:calc(-1 * var(--feed-lift))}
+  /* A negative sticky inset lets the categories scroll out at the same
+     speed as the first product. Short lists never leave a placeholder. */
+  #market .feed-bar.br-browser:is([data-pin=compact],[data-pin=open]){
+    top:calc(var(--study-height,0px) - var(--feed-lift));
+  }
+  #market .feed-bar.gf-filters:is([data-pin=compact],[data-pin=open]){
+    top:calc(var(--study-height,0px) + 62px + var(--feed-gap) - var(--feed-lift));
+  }
+  #market .feed-bar .br-summary{
+    position:sticky;top:var(--study-height,0px);z-index:1;
+    background:#f8f7f6;
+  }
+  #market .feed-bar.br-browser[data-pin=hidden]{top:calc(var(--study-height,0px) + var(--feed-hide))}
+  #market .feed-bar.gf-filters[data-pin=hidden]{top:calc(var(--study-height,0px) + 62px + var(--feed-hide))}
+  #market .feed-bar.x-search-head[data-pin=hidden]{--feed-shift:var(--feed-hide)}
+  #market .feed-bar:not(.br-browser,[data-pin=normal]){
+    box-shadow:0 4px 8px -7px #30133e80;
+  }
+  #market .gf-search[data-pin]:not([data-pin=normal]):not([data-pin=full]){
+    translate:0 calc(-100% - 4px);
+    pointer-events:none;
+  }
+  #market .gf-search[data-pin=full]{box-shadow:0 0 0 7px #f8f7f6}
+  #market .feed-bar:is([data-pin=compact],[data-pin=open]) .gf-quick{
+    box-shadow:inset 0 -1px #e7dfea;
+  }
+  #market .feed-bar :is(.br-drawer,.gf-options){
+    max-height:min(53vh,390px);overflow-y:auto;overscroll-behavior:contain
+  }
+  #market #mk-view:is([data-screen=home],[data-screen=graduation],[data-screen=search]) :is(.m-grid,.gf-grid,.gf-stalls) button{
+    scroll-margin-top:calc(var(--study-height,0px) + 156px)
+  }
+}
+@media(min-height:531px) and (prefers-reduced-motion:no-preference){
+  #market .feed-bar,#market .gf-search[data-pin]{transition:translate .18s ease-out,top .18s ease-out}
+}

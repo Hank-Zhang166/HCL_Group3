@@ -24,7 +24,6 @@
       next:'M9 5l7 7-7 7',
       close:'m6 6 12 12M6 18 18 6',
       pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Zm-5 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
-      heart:'M20 5a5 5 0 0 0-7 0l-1 1-1-1a5 5 0 0 0-7 7l8 8 8-8a5 5 0 0 0 0-7Z',
       settings:'M3 7h6m5 0h7M3 17h11m5 0h2M14 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM19 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
       shop:'M4 12v8h16v-8M9 20v-5h6v5M5 4h14l3 6a3 3 0 0 1-5 2 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-5-2Z',
       goods:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
@@ -82,7 +81,9 @@
     }
   }
   function startTicker(){if(!pulse)pulse=setInterval(tick,1000)}
-  function init(sample) {
+  let favorite;
+  function init(sample, renderFavorite) {
+    favorite=renderFavorite;
     const products=new Map(sample.filter(Boolean).map(p=>[p.id,p]));
     shops.forEach(([booth,seller,title,day,group,idx,prices,place,dist],number)=>{
       const n=13+(number*11)%22;
@@ -95,7 +96,12 @@
       });
     });
   }
+  let guideOpen=false;
+  document.addEventListener('toggle',ev=>{
+    if(ev.target.matches('.gf-info') && ev.target.isConnected)guideOpen=ev.target.open;
+  },true);
   function reset() {
+    guideOpen=false;
     started=Date.now();
     clearInterval(pulse);pulse=0;
   }
@@ -103,21 +109,51 @@
   const stateFor=db=>db.fairFilters?.v===43?db.fairFilters:
     (db.fairFilters={...baseFilters(),v:43,view:'stalls',focus:'',baskets:{},scroll:0});
   const minute=()=>Math.floor(now()/60000)%1440;
+  // A single item and a whole basket share the same fair clock and closing time.
+  function meetingSlots(items) {
+    const days = items.filter(eligible).map(dayOf);
+    if (!days.length) return null;
+    const end = Math.min(...days);
+    const current = Math.floor(now()/60000);
+    const startDay = Math.floor(current/1440);
+    const last = Math.floor(close(end)/60000)-1;
+    const time = n => pad(Math.floor(n/60))+':'+pad(n%60);
+    const options = [];
+    for (const [offset,label] of ['今天','明天','后天'].entries()) {
+      const date = startDay+offset;
+      const min = Math.max(0,current+1-date*1440);
+      const max = Math.min(1439,last-date*1440);
+      if (min<=max) options.push({date,label,min:time(min),max:time(max)});
+    }
+    return {end,options};
+  }
   const orderLabels=['综合排序','价格最低','优惠最多','即将撤摊','离我最近'];
   const selectBtn=(action,content,className='',active=null,aria='')=>
     '<button type="button" class="'+className+'" data-mk="fair:'+esc(action)+'"'+(active===null?'':' aria-pressed="'+!!active+'"')+(aria?' aria-label="'+esc(aria)+'"':'')+'>'+content+'</button>';
   const normal=text=>String(text).normalize('NFKC').toLowerCase().trim();
+  // Require price language, so edition numbers and product models remain keywords.
+  function parseBudget(text) {
+    let cap, strict=false;
+    const pattern=/(?:(不超过|预算(?:为|在)?|最高(?:价)?|至多|最多|不高于|低于|小于|不到|<=|≤|<)\s*¥?\s*(\d+(?:\.\d+)?)\s*(?:元|块钱|块)?\s*(?:以内|以下|内)?|¥?\s*(\d+(?:\.\d+)?)\s*(?:元|块钱|块)?\s*(?:以内|以下|内(?!存|置|核|页|胆)))\s*的?/g;
+    const words=text.normalize('NFKC').replace(pattern,(match,pre,n,other)=>{
+      if (!amount(n||other)) return match;
+      cap=Number(n||other);
+      strict=['低于','小于','不到','<'].includes(pre);
+      return ' ';
+    }).trim();
+    return {words,cap,strict};
+  }
   // Preview extracted filters while the IME is open. Only commit them on an
   // explicit action, so partially typed numbers never replace a prior budget.
   function parsed(state){
     const s={...state};
-    let q=normal(s.query)
+    const dated=normal(s.query)
       .replace(/(今天|今日|今晚|明天|明日|后天|6[月.\/-](?:28|29|30)日?)\s*(?:[早晚]上?|21[点时]|21:00)?\s*(?:撤摊|收摊|截止|结束)?/g,(_,when)=>{
         s.end=when.startsWith('6')?Number(when.match(/2[89]|30/)[0]):today()+(/明/.test(when)?1:when==='后天'?2:0);return ' ';
-      })
-      .replace(/(不超过|预算(?:为|在)?|最高|至多|最多|不高于|低于|小于|不到|<=|≤|<)\s*¥?\s*(\d+(?:\.\d+)?)\s*(?:元|块钱|块)?(?:以内|以下|内)?|¥?\s*(\d+(?:\.\d+)?)\s*(?:元|块钱|块)?\s*(以内|以下|内)/g,(_,pre,n,other)=>{
-        s.cap=Number(n||other);s.strict=['低于','小于','不到','<'].includes(pre);return ' ';
-      })
+      });
+    const {words,cap,strict}=parseBudget(dated);
+    if(cap)Object.assign(s,{cap,strict});
+    const q=words
       .replace(/(?:有)?(?:优惠|折扣|打折|降价|特价)(?:价)?/g,()=>{s.onlyDeals=true;return ' ';})
       .replace(/宿舍生活|教材教辅|数码电器|运动装备|出行户外|宿舍|教材|数码|运动|出行/g,cat=>{s.category=cat.slice(0,2);return ' ';})
       .replace(/毕业(?:季)?集市|帮我找|我想买|找一下|搜一下|我要买|同学|摊主|摊位号?|号摊|撤摊|收摊/g,' ')
@@ -142,12 +178,12 @@
       ||haystack.replace(/[\s·]/g,'').includes(word)||word===String(item.price)+'元');
   }
   const occupied=(db,p)=>db.orders?.[p.id]&&db.orders[p.id].stage!=='canceled';
-  function clearSelection(db){
+  function clearSelection(db,code){
     const s=stateFor(db);
-    delete s.baskets[s.focus];
+    delete s.baskets[code||s.focus];
   }
   function leaveStall(s){
-    s.focus='';s.fromDetail=null;s.review=false;
+    s.focus='';s.lead='';s.fromDetail=null;s.review=false;
     requestAnimationFrame(()=>window.scrollTo(0,s.scroll||0));
   }
   function back(db){
@@ -155,7 +191,7 @@
     if(s.review){s.review=false;return true;}
     if(s.focus){
       if(s.fromDetail){
-        s.focus=s.fromDetail.focus;s.fromDetail=s.fromDetail.previous;
+        returnToSource(db);
         return false;
       }
       leaveStall(s);return true;
@@ -166,9 +202,13 @@
   // The catalog passed by market.js already reflects residence and blocked sellers.
   let current=[];
   const eligiblePick=(p,s,db)=>p&&codeOf(p)===s.focus&&live(p)&&!p.own&&!occupied(db,p);
-  function act(id,db){
+  function returnToSource(db){
+    const s=stateFor(db),from=s.fromDetail;
+    if(from)Object.assign(s,{focus:from.focus,lead:from.lead||'',fromDetail:from.previous,review:false});
+  }
+  function act(id,db,add=[]){
     const s=stateFor(db);
-    const [op,val]=id.split(':');
+    const [op,val,lead]=id.split(':');
     const query=document.getElementById('gf-query');
     if(query){
       logQuery(query);
@@ -177,29 +217,35 @@
       commit(s);
     }
     if(op==='query'||op==='erase'){
-      requestAnimationFrame(()=>document.querySelector('.gf-search')?.scrollIntoView({block:'start'}));
+      requestAnimationFrame(()=>document.querySelector('.gf-search')?.scrollIntoView({block:'start',behavior:window.marketMotion.scrollBehavior()}));
     }
     if(op==='category')s.category=s.category===val?'全部':val;
     if(op==='today')s.end=s.end===today()?0:today();
     if(op==='day')s.end=s.end===Number(val)?0:Number(val);
     if(op==='deals')s.onlyDeals=!s.onlyDeals;
     if(op==='cap'){s.cap=s.cap?0:Number(val);s.strict=false;}
-    if(op==='sort'){s.order=Number(val);s.panel=false;}
+    if(op==='sort')s.order=Number(val);
     if(op==='options')s.panel=!s.panel;
-    if(op==='clear')Object.assign(s,baseFilters());
+    if(op==='clear')Object.assign(s,baseFilters(),{panel:s.panel});
     if(op==='change')Object.assign(s,{view:val,panel:false});
     if(op==='edit'){
       const input=document.getElementById('gf-max');
       if(input.validity.badInput||input.value!==''&&!amount(input.value)){
-        input.focus();document.getElementById('gf-error').hidden=false;
+        input.setAttribute('aria-invalid','true');
+        input.setAttribute('aria-describedby','gf-error');
+        input.focus();
+        document.getElementById('gf-error').hidden=false;
         return false;
       }
-      s.cap=Number(input.value)||0;s.strict=false;s.panel=false;
+      s.cap=Number(input.value)||0;s.strict=false;
     }
     if(op==='focus'||op==='visit'){
-      if(op==='visit')s.fromDetail={focus:s.focus,previous:s.fromDetail};
+      if(op==='visit'){
+        s.fromDetail={focus:s.focus,lead:s.lead,previous:s.fromDetail};
+        if(add.length)s.baskets[val]=[...new Set([...add,...(s.baskets[val]||[])])];
+      }
       else{s.scroll=window.scrollY;s.fromDetail=null;}
-      Object.assign(s,{focus:val,panel:false,review:false});
+      Object.assign(s,{focus:val,lead:lead||'',panel:false,review:false});
       if(op==='visit')return 'graduation';
       requestAnimationFrame(()=>window.scrollTo(0,0));
     }
@@ -232,12 +278,19 @@
     if(!target)return;
     const {db}=window.marketSnapshot();
     const state=stateFor(db);
+    if(state.query===el.value)return;
     state.query=el.value;
-    target.innerHTML=results(current,db,parsed(state));
+    window.marketMotion.refresh(()=>{target.innerHTML=results(current,db,parsed(state))},true);
+    window.marketFeed.bind();
     document.querySelector('.gf-erase').hidden=!el.value;
   }
   document.addEventListener('input',ev=>{
     if(ev.target.id==='gf-query'&&!ev.isComposing)refreshQuery(ev.target);
+    if(ev.target.id==='gf-max' && ev.target.hasAttribute('aria-invalid')){
+      ev.target.removeAttribute('aria-invalid');
+      ev.target.removeAttribute('aria-describedby');
+      document.getElementById('gf-error').hidden=true;
+    }
   });
   document.addEventListener('compositionend',ev=>{
     if(ev.target.id==='gf-query')refreshQuery(ev.target);
@@ -282,45 +335,52 @@
   }
   function hero(items){
     const end=items.length?Math.min(...items.map(dayOf)):30;
-    return `<div class="gf-hero">${art()}
+    return `<div class="gf-hero"><div class="gf-banner">${art()}
       <div class="gf-body"><b>6.01 — 6.30　毕业季</b><h2>同摊好物，一次面交</h2>
       <div class="gf-left">${glyph('alarm',14)} ${end===today()?'距今天 21:00 撤摊':'距下一批撤摊'}</div>
-      <div class="gf-time">${countdown(end)}</div><small data-fair-now>${localTime()}</small></div>
-      <details class="gf-info"><summary>逛摊指南 ${glyph('down',13)}</summary>
-        <div>搜索商品、摊主、摊号或撤摊日。试试“明天撤摊 50 元内”。进摊勾选多件，只需和这位同学约一次面交。各摊分别结算，优惠按公开原价与活动价的差额合计。<br>模拟 6 月毕业季，每晚 21:00 一批商品撤出专区。本机演示不会扣款。</div></details></div>`;
+      <div class="gf-time">${countdown(end)}</div><small data-fair-now>${localTime()}</small></div></div>
+      <details class="gf-info"${guideOpen?' open':''}>
+        <summary>逛摊指南 ${glyph('down',15)}</summary>
+        <dl>
+          <dt>找好物</dt>
+          <dd>可以直接以商品名、摊主名、摊号以及撤摊日等关键词进行搜索，比如试试「明天撤摊50元内教材」。</dd>
+          <dt>约面交</dt>
+          <dd>同一个摊位可以同时买好几件，先进入店铺，然后挨个点「选上」，一起加入购物栏！</dd>
+        </dl>
+      </details></div>`;
   }
   function search(s){
     return `<div class="gf-search" role="search">
       ${glyph('search',19)}
-      <input id="gf-query" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" placeholder="商品、摊主、摊号或今天撤摊" aria-label="在毕业集市搜索" value="${esc(s.query)}">
+      <input id="gf-query" type="search" enterkeyhint="search" autocomplete="off" maxlength="60" placeholder="输入商品名、摊主名进行搜索" aria-label="在毕业集市搜索" value="${esc(s.query)}">
       <button type="button" data-mk="fair:erase" class="gf-erase" aria-label="清空搜索词" ${s.query?'':'hidden'}>${glyph('close',16)}</button>
       ${selectBtn('query','搜索','gf-submit')}
     </div>`;
   }
   function toolbar(s,matches,count){
-    const chosen=(label,action,active)=>selectBtn(action,label+(active?glyph('close',12):''),'gf-chip',active);
-    const sort=orderLabels.map((v,i)=>selectBtn('sort:'+i,v,'gf-chip',s.order===i)).join('');
+    const chosen=(label,action,active)=>selectBtn(action,label+glyph('check',14),'gf-chip',active);
+    const otherDay=s.end && s.end!==today();
+    const sort=orderLabels.map((v,i)=>selectBtn('sort:'+i,v+(s.order===i?glyph('check',14):''),'gf-chip',s.order===i)).join('');
     const price=s.cap?(s.strict?'低于 '+yuan(s.cap):yuan(s.cap)+' 元内'):'30 元内';
     const canReset=!!(s.words||s.end||s.cap||s.onlyDeals||s.category!=='全部'||s.order);
     return `<section class="gf-filters">
       <div class="gf-tabs">${selectBtn('change:stalls',glyph('shop',17)+'逛摊位 '+count,'',s.view==='stalls')}${selectBtn('change:items',glyph('goods')+'看商品 '+matches.length,'',s.view==='items')}</div>
       <div class="gf-cats">${names.map(cat=>selectBtn('category:'+cat,cat,'',cat===s.category)).join('')}</div>
-      <div class="gf-quick">
-        ${chosen('今天撤摊','today',s.end===today())}
+      <div class="gf-quick" role="group" aria-label="快捷筛选">
+        ${otherDay?chosen('6.'+s.end+' 撤摊','day:'+s.end,true):chosen('今天撤摊','today',s.end===today())}
         ${chosen(price,'cap:'+(s.cap||30),s.cap>0)}
         ${chosen('有优惠','deals',s.onlyDeals)}
-        ${selectBtn('options',glyph('settings',16)+(s.panel?'收起':'筛选'),'gf-more',s.panel)}
-        ${s.end&&s.end!==today()?chosen('6.'+s.end+' 撤摊','day:'+s.end,true):''}
+        <button type="button" data-mk="fair:options" class="gf-more" aria-expanded="${s.panel}">${glyph('settings',16)}${s.panel?'收起':'筛选'}</button>
       </div>
       ${s.panel?`<div class="gf-options">
         <b>排序方式</b><div>${sort}</div>
         <b>撤摊日期</b><div>${[28,29,30].filter(day=>now()<close(day)).map(day=>chosen('6.'+day,'day:'+day,s.end===day)).join('')}</div>
         <label for="gf-max">每件最高价（元）</label>
         <div><input id="gf-max" type="number" inputmode="decimal" min="0.01" step="0.01" max="999999" placeholder="留空不限价" value="${s.cap||''}">${selectBtn('edit','应用预算','gf-apply')}</div>
-        <small id="gf-error" hidden>请输入 0.01 到 999999 之间的金额，最多两位小数。不限价可直接留空。</small>
+        <small id="gf-error" role="alert" hidden>请输入 0.01 到 999999 之间的金额，最多两位小数。不限价可直接留空。</small>
       </div>`:''}</section>
       <div class="gf-count" aria-live="polite"><span>${count} 个摊位 · ${matches.length} 件${s.order?' · '+orderLabels[s.order]:''}</span>
-      ${canReset?selectBtn('clear','清空全部条件','gf-more'):'<small>点商品看详情 · 进摊可多选</small>'}</div>`;
+      ${canReset?selectBtn('clear','清空全部条件','gf-more'):'<small>点商品进摊，同摊可多选</small>'}</div>`;
   }
   function picture(item) {
     const src=item.photo||window.catalogImage(item);
@@ -329,17 +389,17 @@
     return src?'<img class="gf-image" src="'+esc(src)+'" loading="lazy" alt="">':
       '<span class="gf-image m-img" style="'+background+'"><span class="m-sprite"></span></span>';
   }
-  function tile(p,db){
-    const date=dayOf(p),sale=saving(p),isFav=db.fav?.includes(p.id);
+  function tile(p){
+    const date=dayOf(p),sale=saving(p);
     const label=date===today()?'今天撤摊':'6.'+date+' 撤摊';
     const title=esc(p.name),key=esc(p.id);
     return `<article class="gf-product">
-      <button type="button" data-mk="detail:${key}" class="gf-link">
+      <button type="button" data-mk="fair:focus:${codeOf(p)}:${key}" class="gf-link">
         <span class="gf-pic">${picture(p)}<b class="gf-when ${date===today()?'gf-today':''}">${label}</b></span>
         <span class="gf-copy"><b>${title}</b><small>${p.own?'我的摊位':codeOf(p)+' · '+esc(p.seller)+'同学'} · ${esc(p.grade)}</small>
         <span class="gf-price"><strong>¥${yuan(p.price)}</strong>${sale?'<del>¥'+yuan(p.fairWas)+'</del><em>省'+yuan(sale)+'</em>':'<small>毕业价</small>'}</span></span>
       </button>
-      ${p.own?'':'<button class="gf-heart" type="button" data-mk="favorite:'+key+'" aria-pressed="'+!!isFav+'" aria-label="'+(isFav?'取消收藏':'收藏')+title+'">'+glyph('heart',17)+'</button>'}
+      ${p.own?'':favorite(p,true)}
     </article>`;
   }
   function group(items){
@@ -374,7 +434,7 @@
     return `<article class="gf-shop" data-zone="${code[0]}">
       ${header(all,db)}
       <div class="gf-shop-pics ${shown.length===1?'gf-single':''}">
-        ${shown.map(item=>`<button type="button" data-mk="detail:${esc(item.id)}" class="gf-example">
+        ${shown.map(item=>`<button type="button" data-mk="fair:focus:${code}:${esc(item.id)}" class="gf-example">
           <span class="gf-pic">${picture(item)}</span>
           <span><b>${esc(item.name)}</b><strong>¥${yuan(item.price)}</strong>${saving(item)?'<del>¥'+yuan(item.fairWas)+'</del>':''}</span>
         </button>`).join('')}
@@ -394,7 +454,7 @@
       <button type="button" class="gf-row-item" data-mk="detail:${esc(p.id)}">
         <span class="gf-pic">${picture(p)}</span>
         <span class="gf-copy"><b>${esc(p.name)}</b>
-        <small>${esc(p.grade)} · ${status?'已约，不能重复选':p.own?'6.'+dayOf(p)+' 撤摊':'查看详情 ›'}</small>
+        <small>${esc(p.grade)} · ${status?'已约，不能重复选':p.own?'6.'+dayOf(p)+' 撤摊':'查看详情 '+glyph('next',13)}</small>
         <span class="gf-price"><strong>¥${yuan(p.price)}</strong>${sale?'<del>¥'+yuan(p.fairWas)+'</del>':''}</span></span>
       </button>${control}</div>`;
   }
@@ -409,7 +469,7 @@
         </div>`:''}
       <div class="gf-total">
         <div aria-live="polite">
-          ${count?`${selectBtn('review','已选 '+count+' 件 '+glyph('down',14),'gf-inspect',s.review)}
+          ${count?`<button type="button" data-mk="fair:review" class="gf-inspect" aria-expanded="${!!s.review}">已选 ${count} 件 ${glyph('down',15)}</button>
             <strong>¥${yuan(total)}</strong>${sale?'<small>比原价省 ¥'+yuan(sale)+'</small>':''}`:
             `<b>勾选想要的商品</b><small>同一摊主 · 可多件一起约</small>`}
         </div>
@@ -422,7 +482,9 @@
     const code=s.focus,chosen=s.baskets[code]||[];
     const leave=selectBtn('unfocus',glyph('back')+(s.fromDetail?'全部摊位':'返回逛摊'),'gf-more');
     if(!stock.length)return `<section class="gf-empty">${leave}${glyph('shop',32)}<h3>这个摊位已无在售商品</h3><small>商品可能已成交、撤摊，或已被你屏蔽。</small></section>`;
-    const p=stock[0],hits=stock.filter(item=>qualifies(item,s,db));
+    const p=stock[0];
+    if(s.lead)stock=[...stock].sort((a,b)=>Number(b.id===s.lead)-Number(a.id===s.lead));
+    const hits=s.fromDetail?stock:stock.filter(item=>qualifies(item,s,db));
     const separate=hits.length&&hits.length<stock.length;
     const lines=items=>items.map(item=>row(item,db,chosen)).join('');
     return `<div class="gf-sides">${leave}<span>${zone[code[0]]} · ${stock.length} 件</span></div>
@@ -453,8 +515,9 @@
       `<section class="gf-empty">${glyph('shop',32)}<h3>${all.length?'没找到同时符合条件的商品':'本场已收摊'}</h3>
       ${all.length?'<small>试试减少关键词，或点一下已选条件取消筛选。</small>'+selectBtn('clear','重置搜索和筛选','gf-apply'):'<button type="button" data-mk="home" class="gf-apply">回到校园集市</button>'}</section>`:
       s.view==='stalls'?'<div class="gf-stalls">'+list.map(([id,row])=>stallCard(row,shops.get(id),db)).join('')+'</div>':
-      '<div class="gf-grid">'+matches.map(p=>tile(p,db)).join('')+'</div>';
-    return toolbar(s,matches,groups.size)+body;
+      '<div class="gf-grid">'+matches.map(tile).join('')+'</div>';
+    const total=s.view==='stalls'?groups.size+' 个摊位':matches.length+' 件商品';
+    return toolbar(s,matches,groups.size)+body+(matches.length?'<div class="feed-end">已显示全部 '+total+'</div>':'');
   }
   function page(items,db){
     const s=stateFor(db);
@@ -471,17 +534,19 @@
       <button type="button" hidden data-mk="fair:refresh" aria-hidden="true" tabindex="-1"></button>
     </div>`;
   }
-  function badge(p) {
+  function badge(p,others=0) {
     if(!live(p))return '';
     const day=dayOf(p),sale=saving(p);
     startTicker();
     const preview=document.getElementById('mk-view')?.dataset.screen==='preview';
-    const body=`<span class="gf-offer-top"><strong>${glyph('shop',17)}毕业集市 · ${codeOf(p)} 摊</strong>${preview?'发布后生效':'同摊商品 '+glyph('next',15)}</span>
+    const invite=!preview&&others>0;
+    const body=`<span class="gf-offer-top"><strong>${glyph('shop',17)}毕业集市 · ${codeOf(p)} 摊</strong>${preview?'发布后生效':invite?'':'进入摊位 '+glyph('next',15)}</span>
       <span class="gf-offer-price"><b>活动价 ¥${yuan(p.price)}</b>${sale?'<del>原标价 ¥'+yuan(p.fairWas)+'</del><em>省 ¥'+yuan(sale)+'</em>':''}</span>
-      <span class="gf-shop-bottom"><b>${when(day)} 撤摊</b><small>还剩 ${countdown(day)}</small></span>`;
-    return preview?'<div class="gf-offer">'+body+'</div>':selectBtn('visit:'+codeOf(p),body,'gf-offer',null);
+      <span class="gf-shop-bottom"><b>${when(day)} 撤摊</b><small>还剩 ${countdown(day)}</small></span>
+      ${invite?'<span class="gf-more-items"><span>同摊还有 '+others+' 件，可一起面交</span><b>进摊挑选 '+glyph('next',14)+'</b></span>':''}`;
+    return preview?'<div class="gf-offer">'+body+'</div>':selectBtn('visit:'+codeOf(p)+':'+p.id,body,'gf-offer',null);
   }
-  const amount=x=>Number(x)>0&&Number(x)<=999999&&/^\d+(\.\d{1,2})?$/.test(String(x));
+  const amount=x=>Number(x)>=0.01&&Number(x)<=999999&&/^\d+(\.\d{1,2})?$/.test(String(x));
   function editor(d){
     const day=dayOf(d),base=d.fairBase??d.price;
     const currentPrice=d.event?d.price:'';
@@ -514,17 +579,17 @@
     document.getElementById('gf-origin').textContent='使用普通售价'+(amount(base)?' ¥'+yuan(base):'')+'作为原标价';
     document.getElementById('gf-preview').innerHTML=priceNote(base,price,show,day);
     if(!on)return {price:base,fairBase:null,fairWas:'',fairDay:null};
-    return {price,fairBase:base===''?'':Number(base),fairWas:show&&base!==''?Number(base):'',fairDay:day};
+    return {price,fairBase:amount(base)?Number(base):base,fairWas:show&&base!==''?Number(base):'',fairDay:day};
   }
   function validate(d){
-    if(!d.event)return '';
-    if(!amount(d.fairBase))return '请在上方填写普通售价，例如 35 元，最多保留两位小数。';
-    if(!amount(d.price))return '请在“毕业集市定价”中填写活动价，例如 20 元，最多保留两位小数。';
-    if(Number(d.price)>Number(d.fairBase))return '活动价不能高于普通售价，请把活动价改为 '+yuan(d.fairBase)+' 元或更低。';
+    if(!d.event)return null;
+    if(!amount(d.fairBase))return {target:'#mk-price',message:d.fairBase?'普通售价应为 0.01 至 999999 元，最多两位小数。':'请填写普通售价。'};
+    if(!amount(d.price))return {target:'#mk-fair-price',message:d.price?'活动价应为 0.01 至 999999 元，最多两位小数。':'请填写活动价。'};
+    if(Number(d.price)>Number(d.fairBase))return {target:'#mk-fair-price',message:'活动价不能高于普通售价 '+yuan(d.fairBase)+' 元。'};
     if(d.fairWas!==undefined&&d.fairWas!==''&&Number(d.price)>=Number(d.fairBase))
-      return '两个价格相同。请降低活动价，或关闭“显示原标价”。';
-    if(close(dayOf(d))<=now())return '这一天已撤摊，请换一个较晚的日期，或关闭“上架到毕业集市”。';
-    return '';
+      return {target:'#mk-fair-price',message:'两个价格相同，请降低活动价或关闭「显示原标价」。'};
+    if(close(dayOf(d))<=now())return {target:'#mk-fair-day',message:'这一天已撤摊，请换个日期。'};
+    return null;
   }
-  window.campusFair={init,page,act,back,badge,editor,readEditor,validate,reset,live,codeOf,dayOf,today,minute,clearSelection};
+  window.campusFair={amount,init,page,act,back,badge,editor,readEditor,validate,reset,live,codeOf,dayOf,today,minute,meetingSlots,parseBudget,clearSelection,returnToSource};
 })();

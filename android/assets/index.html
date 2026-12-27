@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#faf8f6" />
-    <title>清闲易刻 · 校园集市</title>
+    <title>清闲易刻 · Tsing Relay</title>
     <link rel="stylesheet" href="market.css" />
     <link rel="stylesheet" href="station.css" />
     <link rel="stylesheet" href="experience.css" />
@@ -16,18 +16,33 @@
     <link rel="stylesheet" href="round43.css" />
     <link rel="stylesheet" href="study44.css" />
     <link rel="stylesheet" href="market44.css" />
+    <link rel="stylesheet" href="feed.css" />
+    <link rel="stylesheet" href="navigation.css" />
   </head>
   <body>
     <div id="market">
       <div id="mk-view"></div>
       <div id="mk-bottom"></div>
       <div id="mk-tip" role="status" aria-live="polite"></div>
+      <dialog id="mk-reset-demo" aria-labelledby="mk-reset-title" aria-describedby="mk-reset-description">
+        <h2 id="mk-reset-title">重置演示？</h2>
+        <div id="mk-reset-description">
+          <p>商品、订单、聊天、收藏和设置都会恢复到初始状态，草稿也会清空。</p>
+          <p>已保存的用户测试记录会保留。</p>
+        </div>
+        <div class="m-demo-actions">
+          <button type="button" class="m-btn" data-mk="cancelReset" autofocus>取消</button>
+          <button type="button" class="m-btn" data-mk="confirmReset">确认重置</button>
+        </div>
+      </dialog>
     </div>
     <script src="catalog.js"></script>
     <script src="station.js"></script>
     <script src="community.js"></script>
     <script src="fair.js"></script>
     <script src="browse.js"></script>
+    <script src="navigation.js"></script>
+    <script src="feed.js"></script>
     <script src="market.js"></script>
     <script src="protocol.js"></script>
     <script src="study.js"></script>

@@ -424,7 +424,7 @@ guideMarket.addEventListener('click',e=>{
  const command=e.target.closest('button[data-mk]')?.dataset.mk;
  if(!command)return;
  guide.field=guide.rejected=null;
- if($('mk-error'))$('mk-error').hidden=true;
+ window.marketClearError();
  const s=readMarket();
  // Do not let an invalid practice submission clear the form or leave the editor.
  // Formal tasks and ordinary marketplace use are deliberately left untouched.
@@ -528,17 +528,23 @@ function welcome(){
  tail(main('consent','选择参与方式')+b('close','暂不参加')));
 }
 window.startStudy=()=>{if(!active&&!phase){config={};welcome()}};
-function check(id,name,note){
- return '<label class="q-check"><input type="checkbox" id="'+id+'"><span><strong>'+name+'</strong><small>'+note+'</small></span></label>';
+function check(id,name,note,kind=''){
+ const required=kind==='必选';
+ return '<label class="q-check"><input type="checkbox" id="'+id+'"'+(required?' required':'')+'><span><span class="q-check-title"><strong>'+name+'</strong>'+
+   (kind?'<em>'+kind+'</em>':'')+'</span><small>'+note+'</small></span></label>';
 }
 function backgroundQuestion(id,label,options){
  return '<label class="q-background">'+esc(label)+'<select id="'+id+'"><option value="">暂不回答</option>'+
  options.map(item=>'<option>'+esc(item)+'</option>').join('')+'</select></label>';
 }
 function consent(){
- screen('consent',title('参加前确认'+b('close',icon('close')))+'<h1>由你决定记录范围</h1>'+
- panel(check('qConsent','我自愿参加，已满 18 周岁','同意记录操作、用时和反馈，用于本次课程研究。')+'<div class="q-divider"></div>'+check('qScreen','允许录制应用画面','只录制清闲易刻窗口，不录其他应用和系统键盘。')+check('qAudio','允许麦克风录音','录下现场声音和提问，声音可能识别个人。'))+
- '<div class="q-info" id="qMode">两项录制均同意才生成带声音的 MP4，建议预留 1.3 GB 以上空间。其余情况仅记录操作和回答。暂停答疑时仍会录制，切到后台会停录。</div>'+
+ screen('consent',title('用户测试'+b('close',icon('close')))+'<h1>参加前确认</h1>'+
+ panel(check('qConsent','我自愿参加，已满 18 周岁','同意记录操作、用时和回答，用于本次课程研究。','必选')+
+  '<div class="q-divider"></div>'+
+  check('qScreen','允许录制应用画面','只录制清闲易刻窗口，不录其他应用和系统键盘。','可选')+
+  check('qAudio','允许麦克风录音','会录下现场声音和提问，声音可能识别个人。','可选'))+
+ '<div class="q-info q-recording"><strong id="qMode" role="status">不录屏、不录音也可以参加。</strong>'+
+ '<p>两项都勾选才会录制带声音的视频。录制时请预留至少 1.3 GB 空间。暂停答疑时仍会录制，切到后台会停录。</p></div>'+
  '<section class="q-disclosure"><h2>谁能看到记录？</h2><p>本机历次保留的记录按编号写入同一份汇总表。首次保存还会合并本机可读取的旧记录。共用手机时请由主试保管，下一位使用者可能看到表格。「仅分享本次记录」不会带出他人的数据。</p></section>'+
  panel('<h2>你的二手交易经历</h2><p class="q-small">以下均为选填，不影响参加测试。</p>'+
  backgroundQuestion('qExperience','过去半年，你在校内交易过几次？',['0 次','1–3 次','4 次及以上'])+
@@ -546,12 +552,12 @@ function consent(){
  backgroundQuestion('qRole','平时你主要是买家还是卖家？',['买家','卖家','两者都有','还没有交易过'])+
  backgroundQuestion('qAlertExp','用过到货提醒或持续搜索吗？',['用过','没用过','不确定'])+
  backgroundQuestion('qLockerExp','用过快递柜或智能自取柜吗？',['用过','没用过','不确定']))+
- '<label class="q-check"><input id="qPilot" type="checkbox"><span>我是受邀的预测试人员<small>正式参与者请留空。</small></span></label>'+error+
+ check('qPilot','我是受邀的预测试人员','如果你是正式参与测试的同学，请不要勾选本框。')+error+
  tail(main('start','开始测试')+b('close','不参加，返回集市')));
 }
 function begin(){
  if(preparing)return;
- if(!$('qConsent').checked)return warn('请先确认自愿参加，或选择返回集市。');
+ if(!$('qConsent').checked)return warn('参加测试前，请先勾选这一项。',$('qConsent'));
  const variant='X';
  order=protocol.orders[variant];
  config={variant,version:'4.4.0',consent:true,screen:$('qScreen').checked,audio:$('qAudio').checked,experience:$('qExperience').value,
@@ -563,7 +569,30 @@ function begin(){
  const button=cover.querySelector('[data-q=start]');button.disabled=true;button.textContent='正在准备…';
  api.start(JSON.stringify(config));
 }
-function warn(msg){const spot=$('qError');if(spot){spot.textContent=msg;spot.scrollIntoView({block:'nearest'})}}
+function clearWarning(control){
+ const note=$('qError');
+ if(!note)return;
+ const source=cover.querySelector('[aria-describedby="qError"]');
+ if(control && control!==source)return;
+ source?.removeAttribute('aria-invalid');
+ source?.removeAttribute('aria-describedby');
+ note.textContent='';
+}
+function warn(msg,control){
+ const note=$('qError');
+ if(!note)return;
+ clearWarning();
+ if(control){
+  if(control.matches('.q-range'))control.closest('.q-panel').append(note);
+  else (control.closest('label')||control).after(note);
+  control.setAttribute('aria-invalid','true');
+  control.setAttribute('aria-describedby',note.id);
+  if(control.id==='qConsent')control.focus({preventScroll:true});
+ }else cover.querySelector('.q-push')?.before(note);
+ note.textContent=msg;
+ if(control?.id==='qConsent')cover.scrollTop=0;
+ else note.scrollIntoView({block:'nearest'});
+}
 function practice(){
  stage('出声练习','练习开始','自助练习');
  detected=false;
@@ -837,16 +866,20 @@ function saveReview(){
  for(const row of reflections())event('功能反馈',JSON.stringify(row));
  event('最终建议',$('qFinal').value.trim());
 }
-let pauseOrigin=0;
+let pauseOrigin=0,pausedFromBackground=false;
 function pause(reason,fromNative=false){
  if(paused)return;
  if(picker.open)picker.close();
  paused=true;pauseOrigin=api.elapsed();
  if(!fromNative)api.pause(reason);
+ pausedFromBackground=fromNative;
+ showPause();
+}
+function showPause(){
  sheet('pause','<div class="q-line"><h1>已暂停</h1><strong id="qBreak">0:00</strong></div>'+
- '<div class="q-info">'+(fromNative?'你已回到应用。离开时已停止采集。':'可以向主试提问，或先休息一下。')+(av?'现在仍在录制应用画面和现场声音。':'当前仅记录操作。')+'这段时间会从任务用时中扣除。</div>'+
- '<label>这次是否得到帮助？<select id="qHelp"><option value="" disabled selected>请选择</option><option>未获帮助</option><option>仅重述任务</option><option>技术协助</option><option>操作提示</option><option>未确认</option></select></label>'+
- '<p class="q-small">只是休息，请选「未获帮助」。不便回答时可选「未确认」。</p>'+input('qHelpText','选填，记录问题或主试的提示原话')+'<div id="qHelpError" class="q-error" role="alert"></div>'+main('resume','继续测试')+b('exit','退出测试','q-red'));
+ '<div class="q-info">'+(pausedFromBackground?'已返回应用。':'可以向主试提问，或先休息一下。')+(av?(pausedFromBackground?'离开期间已暂停录制，现在已恢复录屏和录音。':'暂停期间仍会录屏和录音。'):'当前仅记录操作。')+'这段时间会从任务用时中扣除。</div>'+
+ '<label>这次是否得到帮助？<select id="qHelp"><option value="" disabled selected>请选择</option><option>未获帮助</option><option>仅重述任务</option><option>技术协助</option><option>操作提示</option><option>未确认</option></select></label><div id="qHelpError" class="q-error" role="alert"></div>'+
+ '<p class="q-small">只是休息，请选「未获帮助」。不便回答时可选「未确认」。</p>'+input('qHelpText','选填，记录问题或主试的提示原话')+main('resume','继续测试')+b('exit','退出测试','q-red'));
 }
 function askExit(){
  if(paused&&$('qHelp'))priorHelp=[$('qHelp').value,$('qHelpText').value];
@@ -854,7 +887,14 @@ function askExit(){
 }
 function resume(){
  const help=$('qHelp').value,note=$('qHelpText').value.trim();
- if(!help){$('qHelpError').textContent='请先选择是否获得帮助。仅休息或自行思考，请选「未获帮助」。';return}
+ if(!help){
+  const field=modal.querySelector('.q-choose')||$('qHelp');
+  field.setAttribute('aria-invalid','true');
+  field.setAttribute('aria-describedby','qHelpError');
+  $('qHelpError').textContent='请选择是否获得帮助。';
+  $('qHelpError').scrollIntoView({block:'nearest'});
+  return;
+ }
  localPause+=Math.max(0,api.elapsed()-pauseOrigin);
  api.resume(help,note);paused=false;sheet();quietSince=netNow();pendingSuccess();queueGuide();clock();
 }
@@ -911,10 +951,12 @@ window.studyBack=()=>{
 };
 function action(a){
  if(a.startsWith('sure')){
+  clearWarning(cover.querySelector('.q-sure'));
   certainty=Number(a.slice(4));cover.querySelectorAll('.q-sure button').forEach((v,i)=>v.setAttribute('aria-pressed',i+1===certainty));
   return;
  }
  if(a.startsWith('score')){
+  clearWarning(cover.querySelector('.q-range:not(.q-sure)'));
   rating=Number(a.slice(5));cover.querySelectorAll('.q-range:not(.q-sure) button').forEach((v,i)=>v.setAttribute('aria-pressed',i+1===rating));
   return;
  }
@@ -947,8 +989,8 @@ function action(a){
   case 'skip':if(guide){guide.skip=true;drawGuide()}break;
   case 'abandon':if(donePending){sheet();pendingSuccess()}else rate(false,'主动放弃');break;
   case 'next':
-   if(!rating)return warn('请先选择 1 到 7 中的一个数。');
-   if(formal()&&!certainty)return warn('请评价你对达成目标的把握。');
+   if(!rating)return warn('请给这项任务的难易程度打分。',cover.querySelector('.q-range:not(.q-sure)'));
+   if(formal()&&!certainty)return warn('请选择你有多大把握。',cover.querySelector('.q-sure'));
    saveRating();
    if(position+1<order.length)brief(order[position+1]);else beginSUS();break;
   case 'susNext':saveSUS();probe();break;
@@ -961,7 +1003,7 @@ function action(a){
   case 'discard':stop('删除');break;
   case 'exit':askExit();break;
   case 'return':
-   if(paused){const origin=pauseOrigin;paused=false;pause('主动暂停',true);pauseOrigin=origin;
+   if(paused){showPause();
     if(priorHelp){$('qHelp').value=priorHelp[0];$('qHelpText').value=priorHelp[1];priorHelp=null}}
    else{sheet();pendingSuccess()}break;
   case 'retry':case 'erase':screen('saving','<h1>正在处理记录…</h1>');api.retry(a==='erase');break;
@@ -1036,7 +1078,16 @@ function openPicker(field,button,caption){
   picker.showModal();
   let h,m;
   const ok=picker.querySelector('[data-q=picker-time]');
-  const refresh=()=>{if(h&&m)ok.textContent='确认 '+h()+':'+m()};
+  const note=picker.querySelector('.q-clock-note');
+  const refresh=()=>{
+   if(!h||!m)return;
+   const value=h()+':'+m();
+   ok.textContent='确认 '+value;
+   if(field.min && field.max){
+    ok.disabled=value<field.min||value>field.max;
+    note.textContent=(ok.disabled?'超出可约时间，请选择 ':'可约时间 ')+field.min+'–'+field.max;
+   }
+  };
   h=clockWheel($('qHour'),24,hour,'时',refresh);
   m=clockWheel($('qMinute'),60,minute,'分',refresh);
   refresh();
@@ -1063,7 +1114,7 @@ function updatePickers(){
   const caption=field.parentElement.firstChild.textContent.trim();
   const button=document.createElement('button');
   button.className='q-choose';button.type='button';button.setAttribute('aria-haspopup','dialog');
-  button.textContent=field.type==='time'?field.value:field.selectedOptions[0]?.text||'请选择';
+  button.textContent=(field.type==='time'?field.value:field.selectedOptions[0]?.text)||'请选择';
   button.setAttribute('aria-label',caption+'，'+button.textContent);
   button.onclick=e=>{e.preventDefault();openPicker(field,button,caption)};
   field.hidden=true;field.style.display='none';
@@ -1087,12 +1138,20 @@ document.addEventListener('input',e=>{
 },true);
 document.addEventListener('change',e=>{
  const el=e.target;
- if(!active&&phase==='consent'&&$('qMode')){
-  const withAV=$('qScreen').checked&&$('qAudio').checked;
-  $('qMode').textContent=withAV?'本次将保存操作表和带声音的 MP4，请预留 1.3 GB 以上空间。暂停答疑时仍会录制，切到后台会停录。':'本次只保存操作表格。录屏与录音均同意后才会生成带声音的 MP4，建议预留 1.3 GB 以上空间。';
-  cover.querySelector('[data-q=start]').textContent=withAV?'开启录屏录音并开始':'仅记录操作并开始';
+ if(!active && phase==='consent' && el.id==='qConsent' && el.checked)clearWarning(el);
+ if(!active && phase==='consent' && ['qScreen','qAudio'].includes(el.id)){
+  const video=$('qScreen').checked,audio=$('qAudio').checked;
+  const withAV=video&&audio;
+  $('qMode').textContent=withAV?'本次将同时录屏和录音。':
+    video||audio?'只勾选了一项，本次不会录屏或录音。':'不录屏、不录音也可以参加。';
+  cover.querySelector('[data-q=start]').textContent=withAV?'开启录屏录音并开始':'开始测试';
  }
- if(el.id==='qHelp'&&$('qHelpError'))$('qHelpError').textContent='';
+ if(el.id==='qHelp'&&$('qHelpError')){
+  $('qHelpError').textContent='';
+  const field=modal.querySelector('[aria-describedby="qHelpError"]');
+  field?.removeAttribute('aria-invalid');
+  field?.removeAttribute('aria-describedby');
+ }
  if(!active||!el.matches('input,textarea,select'))return;
  const value=el.type==='checkbox'||el.type==='radio'?(el.checked?'开启':'关闭'):
  ['time','range','date','number','select-one'].includes(el.type)?el.value:el.value.length+' 字';

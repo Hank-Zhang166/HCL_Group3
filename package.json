@@ -1,8 +1,8 @@
 {
-  "name": "hcl-group3",
+  "name": "tsing-relay",
   "version": "4.4.0",
   "private": true,
-  "description": "清闲易刻 · 校园二手集市原型的回归测试和课程文档工具",
+  "description": "清闲易刻 · Tsing Relay 校园二手集市原型的回归测试和课程文档工具",
   "engines": {
     "node": ">=22"
   },

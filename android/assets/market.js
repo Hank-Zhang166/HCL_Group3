@@ -18,9 +18,10 @@
     search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM16 16l5 5',
     check: 'm5 12 5 5L20 7',
     shield: 'M12 2 4 5v6c0 5 3 8.5 8 11 5-2.5 8-6 8-11V5ZM8.5 11.5l2.5 2.5 5-5',
-    heart: 'M12 21 4 13a5.7 5.7 0 0 1 8-8 5.7 5.7 0 0 1 8 8Z',
     pin: 'M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 0 1 14 0ZM14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
     clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l4 2',
+    grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    reset: 'M4 11a8 8 0 1 1 2 6M4 5v6h6',
     tune: 'M3 7h10m4 0h4M3 17h4m4 0h10M13 4h4v6h-4ZM7 14h4v6H7Z',
     close: 'M5 5l14 14M19 5 5 19',
     box: 'm3 7 9-4 9 4v10l-9 4-9-4ZM3 7l9 4 9-4M12 11v10M7 5l9 4',
@@ -185,7 +186,7 @@
   }));
   const sample = window.campusCatalog(originalItems);
   const nc=window.neighborhood, fair=window.campusFair, browse=window.campusBrowse;
-  fair.init(sample);
+  fair.init(sample, favorite);
   browse.init(sample);
   const categories = ['全部', '教材', '宿舍', '出行', '运动', '数码'];
   const blankDraft = () => ({
@@ -222,11 +223,21 @@
     wishes: [],
     notices: [],
     draft: blankDraft(),
+    edits: {},
     arrival: false,
     seenTrust: false,
   });
   const freshFilter = () => ({ q: '', cat: '全部', path:[], max: '', dist: 3000, sort: '综合', grade:false });
   const storeKey = 'qxyk-p4-market-v1';
+  function separateDrafts(data) {
+    data.edits ??= {};
+    // Older saves kept a copy of the listing being edited in the new-item slot.
+    if (data.draft?.id) {
+      data.edits[data.draft.id] ??= data.draft;
+      data.draft = blankDraft();
+    }
+    return data;
+  }
   function loadDb() {
     try {
       const loaded=JSON.parse(localStorage.getItem(storeKey))||blank();
@@ -235,7 +246,7 @@
         loaded.listings.push(...starterStock());
         loaded.stocked=true;
       }
-      return nc.seed(loaded);
+      return separateDrafts(nc.seed(loaded));
     } catch {
       return nc.seed(blank());
     }
@@ -246,10 +257,17 @@
     page = 'home',
     pid = 'lamp',
     filter = freshFilter(),
-    noticeTimer,
+    noticeTimer, expiryTimer, inboxTab,
     success = false,
     context = 0;
   let wishForm, appointment, review, editingWish;
+  // Separate unsent forms by product and handoff method, including during tutorial undo.
+  let bookingDrafts={};
+  const chatDrafts = new Map();
+  function currentDraft() {
+    const editing = page==='edit' || (['preview','versions','why'].includes(page) && stack.at(-1)?.page==='edit');
+    return editing ? db.edits[pid] : db.draft;
+  }
   let foundBook = false, foundSingle = false, limit = 20;
   let undoAction = null;
   const asOwn = p=>({...p, seller:db.profile.display?db.profile.name:'匿名', place:db.profile.visible?db.profile.residence:'校内'});
@@ -268,7 +286,9 @@
     return mine?asOwn(mine):nc.locate(byId.get(id)||sample[0],db.profile.residence);
   };
   const order = () => db.orders[pid];
-  window.campusStation.connect(() => db.orders,()=>db.profile.residence,id=>get(id)?.name);
+  window.campusStation.connect(() => db.orders,()=>db.profile.residence,id=>get(id)?.name,()=>task===8?23*60:null);
+  const stored=o=>o?.mode==='自提'&&o.stage==='ready'&&!window.campusStation.expired(o);
+  const locked=o=>stored(o)||o?.stage==='done';
   const track = (type, detail) => window.studyEvent?.(type, detail);
   const key = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const field = (id, label, value, placeholder = '', type = 'text', max = 80) =>
@@ -300,6 +320,7 @@
   const muted = (text) => `<span class="m-note">${text}</span>`;
   const status = (text) => `<span class="m-info">${text}</span>`;
   const tabs = ['home', 'wishes', 'publish', 'inbox', 'profile'];
+  const appTitle = document.title;
   const titles = {
     home: '清闲易刻',
     search: '逛集市',
@@ -308,7 +329,7 @@
     trust: '摊主信誉',
     chat: '联系摊主',
     meet: '预约面交',
-    pickup: '选择自取柜',
+    pickup: '预约自取',
     map: '交接地点',
     station: '校园自取柜',
     safety:'举报与黑名单',residence:'我的居住区',block:'拉黑摊主',report:'举报',matches:'匹配的新货',
@@ -319,6 +340,7 @@
     wishes: '帮我找',
     wish: '设置新货提醒',
     inbox: '消息与约定',
+    orderHistory: '历史约定',
     profile: '我的摊位',
     account: '账号资料',
     settings: '通知与隐私',
@@ -328,6 +350,7 @@
     preview: '发布预览',
     published: '上架成功',
     inventory: '我的商品',
+    fairListing: '参加毕业集市',
     sold: '成交概况',
     unshelved: '已下架',
     graduation: '毕业集市',
@@ -352,31 +375,67 @@
     tip.innerHTML = '';
   }
   function save() {
-    if (task) return;
+    if (task) return true;
     try {
       localStorage.setItem(storeKey, JSON.stringify(db));
+      return true;
     } catch {
       toast('本机存储空间不足，请精简已上传的图片。');
+      return false;
     }
+  }
+  function showPage(next, id, kind, scroll, relatedScroll, panels) {
+    const update = () => {
+      page = next;
+      pid = id;
+      clearToast();
+      render();
+      if(panels)window.campusStation.restorePanels(view,panels);
+      if (scroll != null) window.scrollTo(0, scroll);
+      window.marketFeed.sync();
+      if (relatedScroll) view.querySelector('.x-related')?.scrollTo(relatedScroll, 0);
+    };
+    // Preserve the study's timing, checkpoints and in-page updates.
+    if (!kind || task || window.studyActive) return update();
+    let shared;
+    if (page === 'detail' && next === 'gallery' && pid === id) {
+      shared = {type:'photo', from:'product', to:'gallery', id};
+    } else if (page === 'gallery' && next === 'detail' && pid === id) {
+      shared = {type:'photo', from:'gallery', to:'product', id};
+    } else if (kind === 'back' && page === 'detail') {
+      shared = {type:'card', from:'product', to:'tile', id:pid};
+    } else if (kind === 'forward' && next === 'detail') {
+      shared = {type:'card', from:'tile', to:'product', id};
+    }
+    window.marketMotion.navigate({kind,shared}, update);
+  }
+  function showStall(previous) {
+    const current = db.fairFilters?.focus;
+    if (previous === current) return current ? render() : window.marketMotion.refresh(()=>window.marketFeed.refine(render));
+    showPage(page, pid, current ? 'forward' : 'back');
   }
   function go(next, id = pid, replace = false) {
     if (next === 'home' && page !== 'home') filter = freshFilter();
     if (tabs.includes(next)) {
       stack = [];
-    } else if (!replace && (next !== page || id !== pid)) stack.push({ page, pid, scroll: scrollY, limit, filter:{...filter} });
+    } else if (!replace && (next !== page || id !== pid)) {
+      const relatedScroll = page === 'detail' ? view.querySelector('.x-related')?.scrollLeft : 0;
+      const panels=['station','pickup','order'].includes(page)?window.campusStation.panels(view):undefined;
+      stack.push({ page, pid, scroll: scrollY, relatedScroll, panels, limit, filter:{...filter} });
+    }
     if (next !== page) limit = 20;
-    page = next;
-    pid = id;
-    clearToast();
-    render();
-    window.scrollTo(0, 0);
+    const changed = next !== page || (next === 'detail' && id !== pid);
+    showPage(next, id, changed && (tabs.includes(next) ? 'tab' : 'forward'), 0);
     track(
       '页面',
       titles[page] + (['detail', 'trust', 'order', 'chat'].includes(page) ? ' · ' + get().name : ''),
     );
   }
   window.marketBack = function () {
-    if(page==='graduation'&&fair.back(db)){render();track('返回','毕业集市');return true;}
+    if(by('reset-demo').open){by('reset-demo').close();return true}
+    const stall = db.fairFilters?.focus;
+    if(page==='graduation'&&fair.back(db)){showStall(stall);track('返回','毕业集市');return true;}
+    if(page==='home' && view.querySelector('.br-drawer')){activate('browse:close');return true}
     const state = stack.pop();
     if (page === 'home' && !state) return false;
     if (!state) {
@@ -384,17 +443,29 @@
       return true;
     }
     if(state.filter)filter=state.filter;
-    clearToast();
-    page = state.page;
-    pid = state.pid;
+    if(['meet','pickup'].includes(state.page)&&bookingDrafts[state.pid]?.[state.page])
+      appointment=bookingDrafts[state.pid][state.page];
     limit = state.limit || 20;
-    render();
-    window.scrollTo(0, state.scroll);
+    showPage(state.page, state.pid, 'back', state.scroll, state.relatedScroll, state.panels);
     track('返回', titles[page]);
     return true;
   };
+  // Both the preview and the app call this after confirmation. A failed write
+  // must leave the current session intact, including any pending responses.
+  window.marketResetDemo = function () {
+    if (task || window.studyActive) return false;
+    try {
+      localStorage.setItem(storeKey, JSON.stringify(nc.seed(blank())));
+    } catch {
+      return false;
+    }
+    window.marketReset(0);
+    return true;
+  };
   window.marketReset = function (n = 0) {
+    by('reset-demo').close();
     ++context;
+    chatDrafts.clear();
     task = Number(n);
     db = task ? nc.seed(blank()) : loadDb();
     fair.reset();
@@ -405,27 +476,30 @@
     limit = 20;
     filter = freshFilter();
     appointment = wishForm = review = undefined;
+    bookingDrafts={};
     editingWish = null;
     prepareAlerts();
-    page='home'; stack=[];
+    page='home'; stack=[];inboxTab=null;
     window.scrollTo(0,0);
     go(task===11?'inbox':task===8?'detail':'home',task===8?'cup':'lamp');
     if(task)track('起点',(page==='home'?'首页':titles[page])+(task===8?' · '+get().name:''));
     if (!task) resumeMarket();
   };
   window.marketSnapshot = () => ({
-    page, pid, db, filter, appointment, wishForm, review, stack, editingWish,
+    page, pid, db, filter, appointment, bookingDrafts, wishForm, review, stack, editingWish, inboxTab,
     scroll: window.scrollY, foundBook, foundSingle, limit, task, selectedName:get().name,
   });
   window.marketRestore = (source) => {
     if (!task || source?.task !== task) return;
     const saved = structuredClone(source);
+    separateDrafts(saved.db);
+    chatDrafts.clear();
     ++context;
     clearToast();
     success = false;
     undoAction = null;
-    ({ page, pid, db, filter, appointment, wishForm, review, stack, editingWish,
-        foundBook, foundSingle, limit } = saved);
+    ({ page, pid, db, filter, appointment, bookingDrafts={}, wishForm, review, stack, editingWish,
+        foundBook, foundSingle, limit, inboxTab } = saved);
     render();
     window.scrollTo(0, saved.scroll || 0);
     track('页面', titles[page]);
@@ -478,7 +552,7 @@
     const on = db.fav.includes(p.id);
     return btn(
       'favorite:' + p.id,
-      icon('heart', compact ? 17 : 22, on),
+      icon('star', compact ? 18 : 23, on),
       `${compact ? 'm-fav' : 'm-round'} ${on ? 'm-faved' : ''}`,
       `aria-label="${on ? '取消收藏' : '收藏'}${esc(p.name)}" aria-pressed="${on}"`,
     );
@@ -496,11 +570,11 @@
   function grid(items, event = false) {
     if (!items.length)
       return section(
-        `<div class="x-empty-icon">${icon('search',30)}</div><h3>还没找到符合条件的商品</h3><p>试试缩短关键词或放宽预算。也可以等新货上架时收到提醒。</p>${two(btn('resetFilter', '清空条件'), main('filterWish', '设新货提醒'))}`,
+        `<div class="x-empty-icon">${icon('search',30)}</div><h3>还没找到符合条件的商品</h3>${relaxSuggestion()}${two(btn('resetFilter', '清空条件'), main('filterWish', '设新货提醒'))}`,
         'm-empty',
       );
     return `<div class="m-grid">${items.slice(0,limit).map(p=>productTile(p,event)).join('')}</div>
-      ${items.length>limit ? btn('more','加载更多 · 还有 '+(items.length-limit)+' 件','x-more') : ''}`;
+      ${items.length>limit ? btn('more','加载更多 · 还有 '+(items.length-limit)+' 件','x-more') : ['home','search'].includes(page)?'<div class="feed-end">已显示全部 '+items.length+' 件商品</div>':''}`;
   }
   function isTarget(p) {
     return p.id==='book'||p.id==='single';
@@ -518,32 +592,37 @@
     if (!words.every(word=>index.includes(word))) return -1;
     return title===words.join('')?6:words.every(word=>title.includes(word))?3:1;
   }
-  function results() {
-    const searching=page==='search' && !!norm(filter.q);
+  // Keep the home list and the numbers in its category picker in sync.
+  const soldItem=p=>db.orders[p.id]?.stage==='done';
+  const browseStock=()=>all().filter(p=>page!=='home'||(!p.own&&!soldItem(p)));
+  function results(criteria=filter,stock=browseStock()) {
+    const searching=page==='search' && !!norm(criteria.q);
     const ranks=new Map();
-    const items=all().filter(p=>{
+    const items=stock.filter(p=>{
       if (isTarget(p) && !searching) return false;
-      if (!browse.match(p,filter)) return false;
-      if (filter.max && p.price>Number(filter.max)) return false;
-      if (p.dist>Number(filter.dist)) return false;
-      if (filter.grade && !['九成新','全新'].includes(p.grade)) return false;
+      if (!browse.match(p,criteria)) return false;
+      if (criteria.max && (criteria.strict?p.price>=Number(criteria.max):p.price>Number(criteria.max))) return false;
+      if (p.dist>Number(criteria.dist)) return false;
+      if (criteria.grade && !['九成新','全新'].includes(p.grade)) return false;
       if(!searching)return true;
-      const weight=matchScore(p,filter.q);
+      const weight=matchScore(p,criteria.q);
       if(weight<0)return false;
       ranks.set(p.id,weight);
       return true;
     });
-    if(filter.sort==='价格最低') items.sort((a,b)=>a.price-b.price);
-    else if(filter.sort==='距离最近') items.sort((a,b)=>a.dist-b.dist);
+    if(criteria.sort==='价格最低') items.sort((a,b)=>a.price-b.price);
+    else if(criteria.sort==='距离最近') items.sort((a,b)=>a.dist-b.dist);
     else if(searching) items.sort((a,b)=>ranks.get(b.id)-ranks.get(a.id)||a.dist-b.dist);
     else if(db.profile.residence!==nc.places[0])items.sort((a,b)=>a.dist-b.dist);
+    // Stable partition keeps the chosen ordering within each group.
+    if(page==='search')items.sort((a,b)=>Number(soldItem(a))-Number(soldItem(b)));
     return items;
   }
   const norm = (x) =>
     String(x)
       .toLowerCase()
       .replace(/[\s·，。()（）《》、\-]/g, '');
-  const catTabs = () => browse.panel(filter,all().filter(p=>!isTarget(p)||page==='search'&&norm(filter.q)),page);
+  const catTabs = () => browse.panel(filter,browseStock().filter(p=>!isTarget(p)||page==='search'&&norm(filter.q)),page);
   const sales = () => [
     db.listings.filter((p) => !p.hidden && db.orders[p.id]?.stage !== 'done').length,
     24 + db.listings.filter((p) => db.orders[p.id]?.stage === 'done').length,
@@ -556,35 +635,58 @@
   function quickIcon(mark){
     if(mark==='box')return '<img class="x-host" src="locker-mark.svg" alt="">';
     const paths={
-      heart:'<path fill="#ae405d" d="M7 17h12l5 5h16v17H7z"/><rect x="11" y="9" width="24" height="24" rx="3" transform="rotate(10 20 20)" fill="#fffbeb"/><path fill="url(#gem-heart)" d="M4 21h39l-3 17q0 3-4 3H11q-3 0-4-3Z"/><path fill="#fffbec" d="M24 27c-6-7-12 2 0 9 12-7 6-16 0-9"/>',
+      favorites:'<path fill="#ae405d" d="M7 17h12l5 5h16v17H7z"/><rect x="11" y="9" width="24" height="24" rx="3" transform="rotate(10 20 20)" fill="#fffbeb"/><path fill="url(#gem-favorites)" d="M4 21h39l-3 17q0 3-4 3H11q-3 0-4-3Z"/><path fill="#fff8d8" stroke="#fff8d8" stroke-linejoin="round" d="m24 24 2.2 4.5 5 .7-3.6 3.5.8 5-4.4-2.4-4.4 2.4.8-5-3.6-3.5 5-.7Z"/>',
       clock:'<g transform="rotate(-12 24 24)"><rect x="9" y="7" width="27" height="34" rx="5" fill="#277c70"/><rect x="12" y="6" width="26" height="32" rx="4" fill="#fff8e9"/><path stroke="#75b6a2" stroke-linecap="round" stroke-width="3" d="M18 13h13m-13 6h8"/></g><circle cx="29" cy="29" r="15" fill="url(#gem-clock)"/><circle cx="29" cy="29" r="11.6" fill="#f6fffa"/><path d="M29 22v7l5 3" fill="none" stroke="#2c7267" stroke-linecap="round" stroke-width="2.8"/>',
       store:'<path fill="#b56836" d="M8 18h32v22H8z"/><path fill="#fff9dc" d="M11 21h26v14H11z"/><rect x="5" y="34" width="38" height="7" rx="2" fill="url(#gem-store)"/><path fill="#83516a" d="M15 27h10v7H15zm12-3h6v10h-6z"/><path fill="#fffbef" d="M4 17l6-10h28l6 10c0 8-8 8-8 3 0 6-8 6-8 0 0 6-8 6-8 0 0 6-8 6-8 0-1 5-8 5-8-3"/><path fill="url(#gem-store)" d="M4 17l6-10h6l-4 10c0 9-8 9-8 0m16 0 1-10h6l1 10c0 9-8 9-8 0m16 0-4-10h6l6 10c0 9-8 9-8 0"/>'
     };
-    const [a,b]=({heart:['#ff97a3','#d73b67'],clock:['#69ccb0','#147568'],store:['#ffb955','#d26927']})[mark];
+    const [a,b]=({favorites:['#ff97a3','#d73b67'],clock:['#69ccb0','#147568'],store:['#ffb955','#d26927']})[mark];
     return `<svg viewBox="0 0 48 48" width="39" height="39" aria-hidden="true"><defs><linearGradient id="gem-${mark}" x2="0.3" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>${paths[mark]}</svg>`;
   }
-  function home() {
-    const [active, sold] = sales();
-    const pending = tickets().filter(([,o])=>['pending','ready','change'].includes(o.stage)&&!window.campusStation.expired(o));
-    const pickup = pending.find(([,o])=>o.mode==='自提');
+  function shortcuts() {
+    const pending = activeTickets();
+    const pickups = pending.filter(([,o])=>o.mode==='自提' && o.stage==='ready');
     const actions = [
       ['station','box','自取柜','violet'],
-      ['favorites','heart','收藏夹','coral'],
+      ['favorites','favorites','收藏夹','coral'],
       ['recent','clock','浏览足迹','sage'],
       ['graduation','store','毕业集市','amber']
     ];
+    return `<div class="x-actions">${actions.map(([to,mark,title,tone])=>btn(to,`<span class="x-gem ${tone}">${quickIcon(mark)}${mark==="box"&&pickups.length?'<i class="x-occupied" role="img" aria-label="有待取件"></i>':""}</span>${title}`,'x-tool')).join('')}</div>
+    ${pending.length?link('inboxAt:orders','clock','有 '+pending.length+' 笔约定进行中',pickups.length?pickups.length+' 件待取 · 查看约定':'查看最新进度'):''}`;
+  }
+  function home() {
+    const [active, sold] = sales();
     return `${btn('search', `${icon('search', 21)}搜商品、摊主或地点<span class="m-end">搜索</span>`, 'm-search')}
-    ${btn('inventory',`<span class="x-owner">我的摊位 ${icon('next',15)}</span><span class="x-tallies"><span><b>${active}</b>在售</span><span><b>${sold}</b>已售</span></span><span class="x-spark"></span>`,'x-fair')}
-    <div class="x-actions">${actions.map(([to,mark,title,tone])=>btn(to,`<span class="x-gem ${tone}">${quickIcon(mark)}${mark==="box"&&pickup?'<i class="x-occupied"></i>':""}</span>${title}`,'x-tool')).join('')}</div>
-    ${pending.length?link('inboxAt:orders','clock','有 '+pending.length+' 笔约定进行中','查看最新进度'):''}
+    ${btn('inventory',`<span class="x-owner">我的摊位</span><span class="x-tallies">在售 ${active} 件 · 已售 ${sold} 件</span><span class="x-manage">管理在售商品 ${icon('next',15)}</span><span class="x-spark"></span>`,'x-fair')}
+    <div id="mk-shortcuts">${shortcuts()}</div>
     ${catTabs()}${grid(results())}
     ${muted('校内认证只核验身份。商品与交易均为模拟。')}`;
   }
   function rememberSearch(){
-    const query=filter.q.trim();
+    const query=(filter.rawQuery ?? filter.q).trim();
     if(!query)return;
     db.history=[query,...(db.history||[]).filter(t=>t!==query)].slice(0,7);
     save();
+  }
+  function withoutFilter(key) {
+    const changes={
+      max:{max:'',autoPrice:false,strict:false,rawQuery:undefined},
+      cat:{cat:'全部',path:[]},dist:{dist:3000},grade:{grade:false},
+    };
+    return {...filter,...changes[key]};
+  }
+  function relaxSuggestion() {
+    if (page==='search'||page==='home') {
+      const stock=browseStock();
+      const options=[['max','价格',filter.max],['dist','距离',filter.dist<3000],
+        ['grade','成色',filter.grade],['cat','分类',filter.cat!=='全部']];
+      for (const [key,label,active] of options) {
+        if (!active) continue;
+        const total=results(withoutFilter(key),stock).length;
+        if (total) return btn('relax:'+key,'放宽'+label+'限制，查看 '+total+' 件商品','m-btn m-soft');
+      }
+    }
+    return '<p>试试缩短关键词或放宽预算。也可以等新货上架时收到提醒。</p>';
   }
   function chips(){
     const previous=(db.history||[]).length;
@@ -594,21 +696,87 @@
   }
   function resultArea() {
     const items = results();
-    const priceText=filter.max?'最高 ¥'+esc(filter.max):'价格不限';
-    return `${filter.q?'':chips()}
-    <div class="m-even"><b>${items.length} 件商品</b>${(items.length?flat('filterWish',icon('bell',16)+' 有新货时提醒我'):'')}</div>
-    ${muted(`${esc(filter.cat)} · ${priceText} · ${filter.dist} 米内 · 仅核验校内身份`)}
+    const refined=filter.q||filter.max||filter.cat!=='全部'||filter.dist<3000||filter.grade||filter.sort!=='综合';
+    const count='<b>'+items.length+' 件商品</b>';
+    const resultLabel=refined && items.length && !filter.folded
+      ? btn('viewResults',icon('grid',16)+'查看 '+count,'x-see-results')
+      : count;
+    const remove=(key,text)=>btn('loosen:'+key,text+icon('close',13),'br-tag','aria-label="移除'+text+'限制"');
+    const terms=[
+      filter.cat!=='全部' && remove('cat',esc([filter.cat,...filter.path].join(' / '))),
+      filter.max && remove('max',(filter.strict?'低于':'≤')+' ¥'+esc(filter.max)),
+      filter.dist<3000 && remove('dist',filter.dist+' 米内'),
+      filter.grade && remove('grade','九成新以上'),
+    ].filter(Boolean);
+    return `${refined||filter.folded?'':chips()}
+    <div class="m-even x-result-count">${resultLabel}${items.length?flat('filterWish',icon('bell',16)+' 新货提醒'):''}</div>
+    ${terms.length?'<div class="br-status x-search-tags">'+terms.join('')+'</div>':''}
+    ${muted(terms.length?'仅核验校内身份':'全部 · 价格不限 · 3000 米内 · 仅核验校内身份')}
     ${grid(items)}`;
   }
+  function updateResults(typing = false) {
+    limit = 20;
+    window.marketMotion.refresh(() => { by('results').innerHTML = resultArea(); }, typing);
+  }
+  function applyFilters(stay=true) {
+    limit = 20;
+    window.marketMotion.refresh(stay?()=>window.marketFeed.refine(render):render);
+  }
+  function searchHeader() {
+    const expanded=!filter.folded;
+    const sorts=['综合','价格最低','距离最近'].map(s=>btn('sort:'+s,s,
+      'x-sort'+(filter.sort===s?' m-picked':''),'aria-pressed="'+(filter.sort===s)+'"')).join('');
+    return `<header class="m-header x-search-head" aria-label="逛集市">
+      <div class="m-row">${btn('back',icon('back',23),'m-round','aria-label="返回"')}
+        <form id="x-find" class="m-search" role="search">${icon('search',19)}<input id="mk-query" type="search" maxlength="48" value="${esc(filter.rawQuery ?? filter.q)}" placeholder="搜商品、摊主或地点" aria-label="商品搜索" enterkeyhint="search">${btn('submitQuery','搜索','x-go-search')}</form>
+      </div>
+      <div class="x-sorts" role="group" aria-label="排序与筛选">${sorts}
+        ${btn('topFilters',icon('tune',16)+'<span>'+(expanded?'收起筛选':'调整筛选')+'</span>','x-adjust','aria-controls="mk-filters" aria-expanded="'+expanded+'"')}
+      </div>
+    </header>`;
+  }
   function search() {
-    const choice=(id,label,on)=>btn(id,label,'m-chip '+(on?'m-picked':''),'aria-pressed="'+!!on+'"');
-    return `<form id="x-find" class="m-search">${icon('search')}<input id="mk-query" type="search" maxlength="48" value="${esc(filter.q)}" placeholder="搜商品、摊主或地点" aria-label="商品搜索" enterkeyhint="search">${btn('submitQuery','搜索','x-go-search')}</form>
-    ${catTabs()}
-    <div class="x-refine">${two(field('max','最高价 / 元',filter.max,'不限','number'),select('dist','距离 / 米',filter.dist,[300,500,1000,3000]))}
-     <div class="x-sorts">${['综合','价格最低','距离最近'].map(s=>choice('sort:'+s,s,filter.sort===s)).join('')}${choice('grade','九成新以上',filter.grade)}${flat('resetFilter','重置')}</div></div>
+    return `<div id="mk-filters" class="x-filters" ${filter.folded?'inert':''}><div>
+      ${catTabs()}
+      <div class="x-refine">
+        ${two(field('max','最高价 / 元',filter.max,'不限','number'),select('dist','距离 / 米',filter.dist,[300,500,1000,3000]))}
+        <div class="m-even">
+          ${btn('grade','<span>'+icon('check',14)+'</span>九成新以上','x-grade','aria-pressed="'+filter.grade+'"')}
+          ${flat('resetFilter',icon('reset',15)+'重置')}
+        </div>
+      </div>
+    </div></div>
     <div id="mk-results" class="m-col m-dense">${resultArea()}</div>`;
   }
-
+  // A scrolled-away filter panel should come back into view on the first tap.
+  function syncFilterAction() {
+    if (page!=='search') return;
+    const control=view.querySelector('.x-adjust');
+    const panel=by('filters');
+    const header=control.closest('header');
+    const headerBottom=getComputedStyle(header).position==='sticky'?
+      header.offsetHeight+(parseFloat(getComputedStyle(header).top)||0):Math.max(0,header.getBoundingClientRect().bottom);
+    const remaining=panel.getBoundingClientRect().bottom-headerBottom;
+    // Ignore small shifts caused by scroll anchoring, the IME, or a resizing category tree.
+    const expanded=control.getAttribute('aria-expanded')==='true';
+    const visible=!filter.folded && (scrollY<=0 || panel.matches(':focus-within') || remaining>(expanded?0:36));
+    if (control.getAttribute('aria-expanded')===String(visible)) return;
+    control.setAttribute('aria-expanded',visible);
+    control.querySelector('span').textContent=visible?'收起筛选':'调整筛选';
+  }
+  window.addEventListener('scroll',syncFilterAction,{passive:true});
+  window.addEventListener('resize',syncFilterAction);
+  view.addEventListener('focusin',syncFilterAction);
+  view.addEventListener('focusout',()=>{if(page==='search')requestAnimationFrame(syncFilterAction)});
+  function setFiltersFolded(folded) {
+    if(folded&&invalidSearchPrice())return;
+    by('query').blur();
+    filter.folded=folded;
+    by('filters').toggleAttribute('inert',folded);
+    window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
+    syncFilterAction();
+    updateResults();
+  }
   function stats(p) {
     const r = db.reviews[p.id],
       n = p.n + (r ? 1 : 0);
@@ -648,6 +816,11 @@
     return `<details class="x-checklist"><summary>${icon('check',17)}到手检查清单 <small id="x-checks">${marked.length} / ${fields.length}</small></summary>
       ${fields.map((v,i)=>`<label><input type="checkbox" data-inspect="${i}" ${marked.includes(i)?'checked':''}>${esc(v)}</label>`).join('')}</details>`;
   }
+  function sameStallCount(p){
+    if(!fair.live(p)||p.own||nc.blocked(db,p)||(order()&&order().stage!=='canceled'))return 0;
+    return all().filter(q=>q.id!==p.id&&q.seller===p.seller&&fair.codeOf(q)===fair.codeOf(p)&&
+      fair.live(q)&&!q.own&&(!db.orders[q.id]||db.orders[q.id].stage==='canceled')).length;
+  }
   function detail(p) {
     const state = order();
     const available = !p.own && (!state||state.stage==='canceled');
@@ -663,7 +836,7 @@
         <div class="x-tags">${tag(esc(p.grade),'m-soft')}${tag(esc(p.cat))}${p.age?tag(esc(p.age),'x-muted'):''}${available?tag('可自提','x-muted'):''}</div>
       </div>
     </section>
-    ${fair.badge(p)}
+    ${fair.badge(p,sameStallCount(p))}
     ${p.own?status('这是你发布的商品，可在我的摊位继续编辑。'):id}
     ${state?list(link('order','clock',stageName(state),esc(state.point)+' · '+esc(state.mode))):''}
     ${section(`<h2>规格与成色</h2>${productSpecs(p)}
@@ -706,17 +879,21 @@
     const conversations = db.messages[pid] || [];
     const suggestions=['方便验货吗？','价格能商量吗？','可以寄存吗？'];
     if(nc.blocked(db,p))return mini(p)+status('已拉黑该摊主，不再接收新消息。')+section(conversations.map(m=>'<p>'+esc(m.text)+'</p>').join(''))+nc.tools(db,p);
+    const existing=order();
+    const booked=existing && (inProgress(existing)||existing.stage==='done');
     return `${mini(p)}<div class="x-dialog">
       <div class="x-byline">${esc(p.seller)}同学 · 模拟会话</div>
-      <div class="m-bubble">你好，${esc(p.name)}还在。${esc(p.desc)}</div>
+      <div class="m-bubble">${booked?esc(p.name)+' · '+esc(stageName(existing)):'你好，'+esc(p.name)+'还在。'+esc(p.desc)}</div>
       ${conversations.map(m=>`<div class="m-bubble ${m.mine?'m-mine':''}">${esc(m.text)}</div>`).join('')}
       ${conversations.at(-1)?.mine?'<div class="x-typing">对方正在输入<span>...</span></div>':''}</div>
       ${nc.tools(db,p)}<div class="x-quick">${suggestions.map(q=>btn('phraseChat:'+q,q,'m-chip')).join('')}</div>
-      ${two(btn('meet','约面交'),btn('pickup','自取柜'))}
-      <div class="x-composer"><input type="text" id="mk-msg" maxlength="200" placeholder="给摊主发消息…" aria-label="聊天消息" enterkeyhint="send">${main('send','发送')}</div>`;
+      ${booked?btn('order','查看交接进度'):two(btn('meet','约面交'),btn('pickup','自取柜'))}
+      <div class="x-composer"><input type="text" id="mk-msg" maxlength="200" value="${esc(chatDrafts.get(pid)?.text)}" placeholder="给摊主发消息…" aria-label="聊天消息" enterkeyhint="send">${main('send','发送')}</div>`;
   }
   // Every piece is locked by the same appointment. Read one entry per ticket after JSON reload.
   const tickets=()=>Object.entries(db.orders).filter(([id,o])=>!o.ids||o.ids[0]===id);
+  const inProgress=o=>['pending','ready','change'].includes(o.stage)&&!window.campusStation.expired(o);
+  const activeTickets=()=>tickets().filter(([,o])=>inProgress(o));
   function setTicket(id,o,change={}){
     Object.assign(o,change);
     for(const k of o.ids||[id])db.orders[k]=o;
@@ -732,6 +909,8 @@
     }
   }
   const deadline=ids=>Math.min(...ids.map(id=>fair.dayOf(get(id))));
+  const meetingSlots=()=>fair.meetingSlots((appointment.ids||[pid]).map(id=>get(id)));
+  const inSlot=(slot,time)=>time>=slot.min && time<=slot.max;
   function ticketView(p,o){
     if(!o?.ids)return mini(p);
     const items=o.ids.map(id=>get(id));
@@ -742,28 +921,46 @@
   function meetup(p, self = false) {
     if (self) return window.campusStation.pickup(p,appointment,mini(p));
     const o=appointment;
+    const slots=meetingSlots();
+    if (slots && !slots.options.length) return ticketView(p,o)+section(
+      '<h3>已没有可约的面交时间</h3><p>6 月 '+slots.end+' 日 21:00 撤摊，当前没有剩余时段。</p>'+btn('back','返回'));
+    const slot=slots && (slots.options.find(s=>s.label===o.day)||slots.options[0]);
+    if (slot) {
+      o.day=slot.label;
+      o.fairDate=slot.date;
+      if(o.time && !inSlot(slot,o.time))o.time=o.time<slot.min?slot.min:slot.max;
+    }
+    const days=slots?slots.options.map(s=>s.label):['今天','明天','后天'];
+    const times=task===4&&db.changeAsked&&pid==='sport-7-2'?['18:30','19:00','19:30','20:00']:['18:30','19:00','20:00','21:00'];
+    const timeField='<label class="m-field">面交时间<input type="time" id="mk-time" value="'+esc(o.time)+'"'+
+      (slot?' min="'+slot.min+'" max="'+slot.max+'"':'')+'></label>';
     return `${ticketView(p,o)}
+      ${!o.ticket&&sameStallCount(p)?btn('addFromStall',icon('store',18)+'再选同摊商品，一起面交'+icon('next',15),'m-btn gf-add-more'):''}
       ${section(`<h3>约定时间与地点</h3>
       ${task===4&&pid==='sport-7-2'&&db.changeAsked&&!db.changeRecovered?'<small>摊主提议今天 19:30，地点不变。</small>':''}
       ${field('point','面交地点',o.point,'请输入校园公共地点','text',40)}
-      ${two(select('day','日期',o.day,['今天','明天','后天'].slice(0,o.ids?deadline(o.ids)-fair.today()+1:3)),field('time','面交时间',o.time,'','time'))}
-      <div class="m-row m-wrap m-gap">${(task===4&&db.changeAsked&&pid==='sport-7-2'?['18:30','19:00','19:30','20:00']:['18:30','19:00','20:00','21:00']).filter(t=>!o.ids||t!=='21:00').map(t=>btn('time:'+t,t,'m-chip m-time '+(t===o.time?'m-picked':''))).join('')}</div>
+      ${two(select('day','日期',o.day,days),timeField)}
+      ${slot?muted('6 月 '+slots.end+' 日 21:00 撤摊 · '+slot.label+'可约 '+slot.min+'–'+slot.max):''}
+      <div class="m-row m-wrap m-gap">${times.filter(t=>!slot||inSlot(slot,t)).map(t=>btn('time:'+t,t,'m-chip m-time '+(t===o.time?'m-picked':''))).join('')}</div>
       ${flat('map',icon('pin',16)+' 查看地点示意 '+icon('next',15))}`)}
       ${status('摊主会模拟回复。约定后可改期或取消，请先验货再出示交接码。')}
       ${o.ids?muted('这次约定内的商品共用一个交接码，改期或取消对整单生效。'):flat('pickup','改为自取柜')}`;
   }
   function stageName(o) {
     if(window.campusStation.expired(o))return '已超时';
-    if (o.stage === 'change') return '摊主申请改为今天 19:30';
+    if (o.stage === 'change') return o.mode==='自提'?'需更换地点':'摊主申请改为今天 19:30';
     if (o.stage === 'canceled') return '已取消';
     if (o.stage === 'done') return '已完成';
-    return o.mode === '面交'
-      ? o.stage === 'pending'
-        ? '待确认'
-        : '待交接'
-      : o.stage === 'pending'
-        ? '待存件'
-        : '待取件';
+    if(o.stage==='pending')return o.acceptedAt?'待存件':'待确认';
+    return o.mode==='面交'?'待交接':'待取件';
+  }
+  function pendingNotice(p,o){
+    if(o.stage!=='pending')return '';
+    const title=o.acceptedAt?'摊主正在存件':'等待摊主确认';
+    const note=o.acceptedAt?'摊主已接单，存好后就能看到取件码。':
+      '已向'+esc(p.seller)+'同学发送'+(o.mode==='面交'?'面交':'自取')+'预约。';
+    return `<div class="m-pending" role="status"><i aria-hidden="true"></i>
+      <div><strong>${title}</strong><small>${note}</small></div><span>模拟</span></div>`;
   }
   function progress(o) {
     const labels = o.mode === '面交' ? ['待确认', '待交接', '已完成'] : ['待存件', '待取件', '已完成'];
@@ -774,7 +971,7 @@
   function orderPage(p) {
     const o = order();
     if (!o) return `${mini(p)}${status('尚未预约，返回商品详情选择交接方式。')}`;
-    if (o.mode === '自提') return window.campusStation.order(p,o,mini(p),db.reviews[pid]);
+    if (o.mode === '自提') return window.campusStation.order(p,o,mini(p),db.reviews[pid],pendingNotice(p,o));
     const code = '4268';
     let next = '';
     if (o.stage === 'canceled')
@@ -782,10 +979,6 @@
         o.ids?'<h2>整单已取消</h2><p>原交接码已失效。返回摊位后可以重新选商品，约一次新的面交。</p>'+main('revisitStall','回到摊位重新选择'):`<h2>预约已取消</h2><p>原预约及凭证已作废。仍有需要可以重新预约。</p>${two(btn('meet', '重新面交'), btn('pickup', '重新自提'))}`,
       );
     if(o.stage==='change')next='<section class="fix44"><div>'+icon('clock',21)+' 摊主想改时间</div><p>“临时加了一节课，今天 19:00 赶不过来，可以改到 19:30 吗？地点不变。”</p><small>原预约未生效，重新约定后需要对方确认。</small>'+two(btn('cancel','取消预约'),main('meet','重新约时间'))+'</section>';
-    if (o.stage === 'pending')
-      next = section(
-        `<h3>等待摊主确认</h3><p>对方会在几秒后自动回复，进度也会保存在消息里。</p>`,
-      );
     if (o.stage === 'ready')
       next = section(
         `<div class="m-even">${tag('我是买家', 'm-soft')}<b>对方已确认</b></div><p>到场检查实物后，向卖家出示交接码。</p><div class="m-center"><small>交接码</small><div class="m-code">${code}</div></div>${main('complete', '已验货，模拟对方核验')}${flat('verify', '切换至卖家核验视角')}${muted('仅供模拟交接，不发生实际支付。')}`,
@@ -794,7 +987,7 @@
       next = section(
         `<h2>交接已完成</h2>${db.reviews[pid] ? `<p>已评价 ${db.reviews[pid].score} 星 · ${esc(db.reviews[pid].truth)}</p>${flat('trust', '查看更新后的信誉')}` : main('review', '评价这次交易')}`,
       );
-    return `${ticketView(p,o)}
+    return `${pendingNotice(p,o)}${ticketView(p,o)}
  ${o.stage === 'canceled' ? '' : section(`${progress(o)}<div class="m-cut"></div><b>${o.mode} · ${esc(o.point)}</b>${muted(`${esc(o.day)} ${esc(o.time)}`)}`)}
  ${next}
  ${['ready', 'pending'].includes(o.stage) ? two(btn('meet', '重新商量时间'), flat('cancel', '取消预约')) : ''}
@@ -806,69 +999,160 @@
     if(db.remedy[kind])return;
     db.remedy[kind]=true;recoveryEvent('开始恢复',kind,detail);
   }
-  function confirmTrade(id, o) {
+  function scheduleTrade(id,o) {
+    // The timed course tasks retain their original 1.6 s wait. In the demo,
+    // a pickup has a separate acceptance and deposit, even across reloads.
+    const pickup=o.mode==='自提';
+    const timed=task>0&&task<=11;
+    const start=o.created||Date.now();
+    const acceptedAt=start+(timed?700:2400);
+    const readyAt=start+(timed?1600:pickup?5400:3000);
+    if(pickup&&!o.acceptedAt)later(()=>{
+      if(db.orders[id]!==o||o.stage!=='pending'||Date.now()>=readyAt)return;
+      if(!window.campusStation.canAccess(o.point,acceptedAt))return requestNewSite(id,o);
+      o.acceptedAt=acceptedAt;
+      save();
+      refreshTrade(id,o);
+    },Math.max(0,acceptedAt-Date.now()));
+    later(()=>confirmTrade(id,o,readyAt),Math.max(0,readyAt-Date.now()));
+  }
+  function requestNewSite(id,o){
+    setTicket(id,o,{stage:'change',read:false});
+    save();
+    track('模拟回复',get(id).name+' · 取件地点未开放');
+    if(!refreshTrade(id,o)&&page!=='inbox')toast('取件地点未开放，重新选择','order:'+id);
+  }
+  function refreshTrade(id,o){
+    if(pid===id && stored(o) && ['pickup','meet','cancel'].includes(page)){
+      showCurrentOrder();
+      toast('商品已存入，请按原取件码取件。');
+      return true;
+    }
+    const viewingOrder=page==='order' && (pid===id||o.ids?.includes(pid));
+    const viewingStation=page==='station' && o.mode==='自提';
+    if(viewingOrder){
+      const panels=window.campusStation.panels(view);
+      render();
+      window.campusStation.restorePanels(view,panels);
+      const changed=view.querySelector('.m-pending,.st-ticket,.m-code');
+      if(changed && window.marketMotion.scrollBehavior()==='smooth')
+        changed.animate([{opacity:.45,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'});
+    }else if(page==='inbox')render();
+    else{
+      if(viewingStation){
+        view.querySelector('.st-pickups').outerHTML=window.campusStation.pickups();
+        observePickups();
+      }
+      if(o.stage!=='pending')refreshBadges();
+    }
+    return viewingOrder||viewingStation;
+  }
+  function confirmTrade(id, o, readyAt) {
     if (db.orders[id] !== o || o.stage !== 'pending') return;
     if(task===4&&id==='sport-7-2'&&o.mode==='面交'&&o.day==='今天'&&o.time==='19:00'){
-      setTicket(id,o,{stage:'change'});
+      setTicket(id,o,{stage:'change',read:false});
       if(!db.changeAsked){
         db.changeAsked=true;
         recoveryEvent('异常发生','面交改期','初约今天 19:00，摊主提出改为 19:30');
       }
       if(page==='order'&&pid===id||page==='inbox'){render();window.scrollTo(0,0)}
-      else toast('摊主想换个时间 · 查看约定','order:'+id);
+      else { refreshBadges(); toast('摊主想换个时间 · 查看约定','order:'+id); }
       return;
     }
-    setTicket(id,o,{stage:'ready',readyAt:Date.now()});
+    if(o.mode==='自提'&&!window.campusStation.canAccess(o.point,readyAt))return requestNewSite(id,o);
+    setTicket(id,o,{stage:'ready',readyAt,read:false});
     if(task===4&&id==='sport-7-2'&&db.changeAsked&&!db.changeRecovered&&o.mode==='面交'&&o.day==='今天'&&o.time==='19:30'){
       db.changeRecovered=true;
       recoveryEvent('恢复完成','面交改期','双方确认今天 19:30 面交');
     }
     save();
     track('模拟回复', get(id).name + ' · ' + stageName(o));
-    if ((page === 'order' && (pid===id||o.ids?.includes(pid))) || page === 'inbox') render();
-    else toast(o.mode === '面交' ? '预约已确认，查看交接进度' : '已寄存，请查看取货码', 'order:' + id);
+    const viewing=refreshTrade(id,o);
+    if(window.campusStation.expired(o))return;
+    if (!viewing && page!=='inbox') toast(o.mode==='面交'?'摊主已确认，查看约定':'商品已存好，查看取件码','order:'+id);
     verifyTask1();
+  }
+  function showCurrentOrder(){
+    // Don't return to stale confirmation pages after booking or changing a reservation.
+    while(stack.at(-1)?.pid===pid && ['meet','pickup','order','cancel'].includes(stack.at(-1).page))stack.pop();
+    delete bookingDrafts[pid];
+    go('order',pid,true);
   }
   function sendOrder() {
     const mode = page === 'pickup' ? '自提' : '面交';
-    if(order()?.stage==='done')return go('order');
     if(order()?.ids&&order().stage!=='canceled'&&order().ticket!==appointment.ticket)return warn('这件商品已有同摊约定。请到「消息」里查看或修改整单。');
     const point = val('point'),
       time = val('time'),
       day = val('day');
-    if(!point)return warn(mode==='自提'?'请先选择一个自取柜，再预约。':'请填写面交地点，例如第一食堂南门。');
-    if(mode==='面交'&&!time)return warn('请点「面交时间」，滚动选择小时和分钟，再点确认。');
+    if(mode==='自提'&&order()?.mode===mode&&order().stage==='pending'&&point===order().point)
+      return showCurrentOrder();
+    if(!point)return mode==='自提'?warn('请选择一个自取柜。','.st-choice-list'):warn('请填写面交地点。','#mk-point');
+    if(mode==='面交'&&!time)return warn('请选择面交时间。','#mk-time');
+    if (mode==='面交') {
+      const slots=meetingSlots();
+      if (slots) {
+        const slot=slots.options.find(s=>s.label===day && s.date===appointment.fairDate);
+        if (!slot || !inSlot(slot,time)) {
+          render();
+          const next=slots.options.find(s=>s.label===day)||slots.options[0];
+          return warn('所选时间已过或超出撤摊时间。'+(next?
+            next.label+'可约 '+next.min+'–'+next.max+'。':'没有可用的面交时段。'),'#mk-time');
+        }
+      }
+    }
     const o = { mode, point, time, day, distance:get().dist, viewedBefore: db.seenTrust, stage: 'pending', created: Date.now() },
       id = pid;
     if(mode==='面交'&&appointment.ids){
       const ids=appointment.ids,err=bundleError(ids,appointment.ticket);
       if(err)return warn(err);
-      const date=fair.today()+['今天','明天','后天'].indexOf(day);
-      const [h,m]=time.split(':').map(Number),minute=h*60+m;
-      if(date===fair.today()&&minute<=fair.minute())return warn('这个时间已经过了，请选一个晚些的时间。');
-      if(date>deadline(ids)||(date===deadline(ids)&&minute>=1260))return warn('摊主将在 6 月 '+deadline(ids)+' 日 21:00 撤摊，请选在撤摊前面交。');
-      o.ids=ids.slice();o.ticket=key();o.total=Number(ids.reduce((sum,k)=>sum+Number(get(k).price),0).toFixed(2));fair.clearSelection(db);
+      o.ids=ids.slice();o.ticket=key();o.total=Number(ids.reduce((sum,k)=>sum+Number(get(k).price),0).toFixed(2));fair.clearSelection(db,fair.codeOf(get(ids[0])));
       track('同摊预约',ids.join('、')+'｜'+ids.length+'件');
     }
     if(task===4&&id==='sport-7-2'&&db.changeAsked)beginRecovery('面交改期','重新发出预约');
     setTicket(id,o);
     save();
     track('发出预约', `${get().name} · ${mode} · ${point} ${day} ${time}`);
-    go('order', pid, true);
-    later(() => confirmTrade(id, o), 1600);
+    showCurrentOrder();
+    scheduleTrade(id,o);
   }
   function wishSummary(w){
     const target=w.name?.trim()?'「'+w.name.trim()+'」':'你想买的物品';
     const max=Number(w.max)>0?'不超过 '+Number(w.max)+' 元的':'';
     return '未来 '+w.days+' 天，'+w.dist+' 米内有'+max+target+'上架，'+(w.notify?'就在「消息」里提醒你。':'只在「帮我找」中更新。');
   }
+  function relatedWish(w){
+    if(!norm(w.name))return null;
+    const same=db.wishes.filter(x=>x.id!==editingWish&&!x.paused&&x.until>Date.now()&&canonical(x.name)===canonical(w.name));
+    if(!same.length)return null;
+    const exact=same.find(x=>x.max===Number(w.max)&&x.dist===Number(w.dist)&&x.days===Number(w.days)&&
+      (x.cat||'全部')===(w.cat||'全部')&&JSON.stringify(x.path||[])===JSON.stringify(w.path||[])&&
+      !!x.grade===!!w.grade&&!!x.notify===!!w.notify);
+    return {previous:exact||same[0],exact:!!exact};
+  }
+  function wishHint(w){
+    const match=relatedWish(w);
+    if(!match||editingWish&&!match.exact)return '';
+    const {previous:q,exact}=match;
+    const summary=['¥'+q.max+' 以内',q.dist+' 米内',q.days+' 天'];
+    if(q.cat&&q.cat!=='全部')summary.push([q.cat,...(q.path||[])].join(' / '));
+    if(q.grade)summary.push('九成新以上');
+    if(!q.notify||!db.profile.alerts)summary.push('提醒已关闭');
+    const heading=exact?(q.notify?'你已经设过这条提醒了':'你已经保存过这个条件了'):'已有「'+q.name+'」'+(q.notify?'提醒':'搜索条件');
+    return '<div><strong>'+esc(heading)+'</strong><small>'+esc(summary.join(' · '))+'</small></div>'+
+      (exact?flat('back','返回'):flat('editWish:'+q.id,'修改原提醒'));
+  }
   function refreshWish(){
     const label=by('summary');
     if(label)label.textContent=wishSummary(wishForm);
+    const hint=by('wish-hint');
+    if(hint)hint.innerHTML=wishHint(wishForm);
     const button=dock.querySelector('[data-mk="saveWish"]');
     if(button)button.textContent=wishAction();
   }
   function wishAction(){
+    const match=relatedWish(wishForm);
+    if(match?.exact)return match.previous.notify?'修改原提醒':'修改原条件';
+    if(match&&!editingWish&&fair.amount(wishForm.max))return wishForm.notify?'另存一条提醒':'另存一条搜索条件';
     return editingWish?(wishForm.notify?'保存修改并开启提醒':'保存修改，关闭提醒'):(wishForm.notify?'开启新货提醒':'只保存搜索条件');
   }
   function wishEditor() {
@@ -877,6 +1161,7 @@
     ${section(`${field('keyword','想买什么',w.name,'输入商品名，例如羽毛球拍','text',48)}
     <div class="m-row m-wrap m-gap">${['台灯','羽毛球拍','高等数学'].map(term=>btn('keyword:'+term,term,'m-chip')).join('')}</div>
     ${field('budget','最多愿意花多少钱（元）',w.max,'填写能接受的最高价','number')}
+    <div class="x-wish-hint" id="mk-wish-hint" role="status">${wishHint(w)}</div>
     ${two(select('range','最远距离（米）',w.dist,[300,500,1000,3000]),select('days','帮我找几天',w.days,[7,14,30,60,90]))}
     ${(w.cat&&w.cat!=='全部'||w.grade)?'<div class="m-even"><b>'+esc([w.cat||'全部',...(w.path||[])].join(' / '))+(w.grade?' · 九成新以上':'')+'</b>'+flat('clearExtras','不限分类和成色')+'</div>':''}
     ${toggle('notify','有新货时提醒我',w.notify,'关闭后仍可到「帮我找」查看匹配结果。')}`)}
@@ -904,7 +1189,7 @@
   function matchesPanel(w,hits){
     if(!hits.length)return status(w.paused?'查找已暂停':'暂时没有符合条件的商品');
     const first=hits.find(p=>p.id==='single')||hits[0];
-    return btn('matches:'+w.id,photo(first,'m-th')+'<span class="m-grow"><b>'+hits.length+' 件匹配商品</b><small>查看全部 · 低至 ¥'+Math.min(...hits.map(p=>p.price))+'</small></span>'+icon('next',17),'nc-alert');
+    return btn('matches:'+w.id,photo(first,'m-th')+'<span class="m-grow"><b>已找到'+hits.length+'件匹配商品</b><small>查看全部 · 低至 ¥'+Math.min(...hits.map(p=>p.price))+'</small></span>'+icon('next',17),'nc-alert');
   }
   function matchPage(){
     const w=db.wishes.find(w=>w.id===pid);
@@ -922,10 +1207,11 @@
      const hits = all().filter((p) => matches(w, p));
      const expired = w.until < Date.now();
      return section(`<div class="m-even"><h2>${esc(w.name)}</h2>${tag(expired ? '已到期' : w.paused ? '已暂停' : '持续搜索中', expired || w.paused ? 'm-wash' : 'm-soft')}</div>
- <p>最高 ¥${w.max} · ${w.dist} 米内 · ${w.days} 天${w.cat&&w.cat!=='全部'?' · '+esc([w.cat,...(w.path||[])].join(' / ')):''}${w.grade?' · 九成新以上':''}</p>
+ <div class="x-wish-budget"><p>最高 ¥${w.max} · ${w.dist} 米内 · ${w.days} 天${w.cat&&w.cat!=='全部'?' · '+esc([w.cat,...(w.path||[])].join(' / ')):''}${w.grade?' · 九成新以上':''}</p>
+ ${flat('editWish:'+w.id,'修改条件')}</div>
  ${muted(`${w.notify && db.profile.alerts ? '已开启匹配提醒' : '提醒已关闭'} · ${new Date(w.until).toLocaleDateString('zh-CN')} 到期`)}
  ${matchesPanel(w,hits)}
- <div class="m-even">${flat('editWish:' + w.id, '修改条件')}${expired ? '' : flat('pauseWish:' + w.id, w.paused ? '继续帮我找' : '暂停查找')}${flat('removeWish:' + w.id, '删除')}</div>`);
+ <div class="m-even">${expired ? '' : flat('pauseWish:' + w.id, w.paused ? '继续帮我找' : '暂停查找')}${flat('removeWish:' + w.id, '删除')}</div>`);
    })
    .join('')}`;
   }
@@ -945,8 +1231,13 @@
       cat: wishForm.cat, grade: !!wishForm.grade,path:wishForm.path||[],
       paused: false,
     };
-    if(!norm(w.name))return warn(task===3?'「想买什么」还没填，请输入「羽毛球拍」。':'请在「想买什么」里填写商品名，例如台灯。');
-    if(!Number.isFinite(w.max)||w.max<0.01||w.max>999999)return warn(task===3?'请在预算栏填 35，表示最多愿意出 35 元。':val('budget')?'请将预算改为 0.01 至 999999 元之间的数字。':'请填入你最多愿意支付的金额，例如 35。');
+    if(!norm(w.name))return warn(task===3?'「想买什么」还没填，请输入「羽毛球拍」。':'请填写商品名。','#mk-keyword');
+    if(!fair.amount(val('budget')))return warn(task===3?'请在预算栏填 35，表示最多愿意出 35 元。':val('budget')?'预算应为 0.01 至 999999 元，最多两位小数。':'请填写预算。','#mk-budget');
+    const match=relatedWish(w);
+    if(match?.exact){
+      track('修改已有提醒',match.previous.id);
+      return newWish(match.previous);
+    }
     w.until = Date.now() + w.days * 86400000;
     w.seen = [];
     if (w.notify) db.profile.alerts = true;
@@ -966,8 +1257,9 @@
       db.arrival = true;
       save();
       track('模拟上新', '羽毛球拍 · 单拍 ¥32');
-      scan();
-      if (['wishes','inbox','home','matches'].includes(page)) render();
+      const notified=scan();
+      if(page==='home' && !view.querySelector('input:focus')) render();
+      if(!notified && ['wishes','inbox','matches'].includes(page))render();
     }, 4100);
   }
   function scan() {
@@ -985,8 +1277,10 @@
     if(!fresh.length)return;
     save();
     if(['wishes','inbox','matches'].includes(page))render();
+    else refreshBadges();
     const w=fresh[0];
     toast('「'+w.name+'」有新货 · 查看商品','matches:'+w.id);
+    return true;
   }
   function checkMatch() {
     if (
@@ -1005,45 +1299,184 @@
     )
       achieve(3, '已开启 35 元以内的羽毛球拍提醒，并找到 32 元的单拍');
   }
-  function inbox() {
-    const messages = Object.entries(db.messages).filter(([, m]) => m.length).reverse()
-      .sort((a,b)=>(b[1].at(-1).at||0)-(a[1].at(-1).at||0));
-    const orders = tickets();
-    const stock=all();
-    const notices=[...new Set(db.notices.map(a=>a.wid))].map(id=>db.wishes.find(w=>w.id===id)).filter(w=>w&&stock.some(p=>matches(w,p)));
-    const jump=[['threads','会话',messages.length],['orders','我的约定',orders.length],['alerts','新货提醒',notices.length]];
-    const nav='<div class="mi-links" aria-label="快速定位">'+jump.map(([id,name,n])=>btn('inboxAt:'+id,esc(name)+' <b>'+n+'</b>','mi-jump')).join('')+'</div>';
-    const threads='<h2 id="mk-threads">最近会话</h2>'+(messages.length ? list(messages.map(([id,m])=>{
-      const q=get(id),last=m.at(-1);
+  // Message badges count unread updates. The home locker badge tracks uncollected items.
+  function unreadState() {
+    const threads=new Set(),orders=new Set(),alerts=new Set();
+    let until=Infinity;
+    for (const [id,rows] of Object.entries(db.messages)) {
+      if (rows.some(m=>m.read===false) && !nc.blocked(db,get(id))) threads.add(id);
+    }
+    for (const [id,o] of activeTickets()) {
+      // Saved pickups from before read tracking have no flag.
+      const pickup=o.stage==='ready' && o.mode==='自提';
+      if (pickup) until=Math.min(until,window.campusStation.expiry(o));
+      if (o.read===false || (pickup && o.read==null)) orders.add(id);
+    }
+    let stock;
+    for (const n of db.notices) {
+      if (n.read || !db.profile.alerts) continue;
+      const w=db.wishes.find(w=>w.id===n.wid);
+      if (!w?.notify || w.paused || w.until<=Date.now()) continue;
+      stock??=all();
+      if (stock.some(p=>matches(w,p))) {
+        alerts.add(n.wid);
+        until=Math.min(until,w.until);
+      }
+    }
+    return {threads,orders,alerts,until,total:threads.size+orders.size+alerts.size};
+  }
+
+  function markRead(everything=false) {
+    if (!everything && document.hidden)return;
+    let changed=false;
+    const read=item=>{
+      if (item.read!==true) {item.read=true;changed=true;}
+    };
+    if (everything || page==='chat') {
+      for (const [id,rows] of Object.entries(db.messages)) {
+        if (everything || id===pid) for (const m of rows) if(m.read===false)read(m);
+      }
+    }
+    if (everything || page==='order') {
+      for (const [id,o] of activeTickets()) {
+        if (o.stage==='pending')continue;
+        if (everything || id===pid) read(o);
+      }
+    }
+    if (everything || page==='matches') {
+      for(const n of db.notices) if(everything || n.wid===pid)read(n);
+    }
+    if (changed) save();
+    return changed;
+  }
+
+  // Only a code that can actually be seen counts as read. The top and bottom
+  // navigation bars cover part of the viewport, especially on smaller phones.
+  const visibleCodes=new IntersectionObserver(entries=>{
+    if(page!=='station'||document.hidden)return;
+    let changed=false;
+    for(const entry of entries){
+      if(entry.intersectionRatio<.6||!view.contains(entry.target))continue;
+      visibleCodes.unobserve(entry.target);
+      const id=entry.target.closest('.st-mine').dataset.mk.slice('order:'.length);
+      const order=db.orders[id];
+      if(order?.stage==='ready'&&!order.read&&!window.campusStation.expired(order)){
+        order.read=true;
+        changed=true;
+      }
+    }
+    if(changed){save();refreshBadges()}
+  },{rootMargin:'-62px 0px -69px',threshold:.6});
+  function observePickups(){
+    visibleCodes.disconnect();
+    if(page==='station'&&!document.hidden)
+      for(const ticket of view.querySelectorAll('.st-mine .st-ticket'))visibleCodes.observe(ticket);
+  }
+
+  // Refresh expiring reminders even if the page stayed open or was put to sleep.
+  let nextExpiry=Infinity;
+  function watchExpiry(until){
+    clearTimeout(expiryTimer);
+    nextExpiry=until;
+    if(Number.isFinite(until))expiryTimer=setTimeout(checkExpiry,Math.min(2147483647,Math.max(1,until-Date.now())));
+  }
+  function checkExpiry(){
+    if(Date.now()<nextExpiry)return watchExpiry(nextExpiry);
+    window.campusStation.refreshTicket();
+    observePickups();
+    if(['inbox','profile','wishes'].includes(page))render();
+    else refreshBadges();
+  }
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden)return;
+    checkExpiry();
+    observePickups();
+    if(markRead())refreshBadges();
+  });
+
+  // An incoming reply must not replace a form or interrupt typing.
+  function refreshBadges() {
+    const unread=unreadState();
+    watchExpiry(unread.until);
+    if(page==='home')by('shortcuts').innerHTML=shortcuts();
+    if(dock.querySelector('.m-nav'))dock.innerHTML=navigation(unread);
+  }
+
+  const inboxTabs=[['threads','会话'],['orders','约定'],['alerts','新货提醒']];
+  const unreadLabel='<em class="mi-unread">未读</em>';
+  function inbox(unread) {
+    inboxTab??=task===11?'threads':inboxTabs.find(([id])=>unread[id].size)?.[0]||'threads';
+    const nav=inboxTabs.map(([id,name])=>{
+      const count=unread[id].size,selected=id===inboxTab;
+      return btn('inboxAt:'+id,name+(count?'<b>'+count+'</b>':''),'mi-tab'+(count?' mi-new':''),
+        'role="tab" id="mi-'+id+'" aria-selected="'+selected+'" aria-controls="mk-conversations" tabindex="'+(selected?0:-1)+'"'+
+        (count?' aria-label="'+name+'，'+count+' 条未读"':''));
+    }).join('');
+    return '<div class="mi-links" role="tablist" aria-label="消息分类">'+nav+'</div>'+
+      '<div class="mi-panel" role="tabpanel" id="mk-conversations" aria-labelledby="mi-'+inboxTab+'">'+inboxContent(unread)+'</div>';
+  }
+  function orderList(rows,unread){
+    return list(rows.map(([id,o])=>{
+      const p=get(id),fresh=unread.orders.has(id);
+      const name=o.ids?.length>1?esc(p.seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(p.name);
+      const detail=[o.point,o.day,o.time].filter(Boolean).map(esc).join(' ');
+      return btn('order:'+id,photo(p,'m-th')+'<span><b>'+name+'</b><small>'+detail+'</small></span>'+
+        '<span class="mi-state">'+(fresh?unreadLabel:'')+esc(stageName(o))+'</span>'+icon('next',16),'mi-thread mi-order');
+    }).join(''));
+  }
+  function orderHistory(unread){
+    const rows=tickets().filter(([,o])=>!inProgress(o))
+      .sort(([,a],[,b])=>(b.completedAt||b.created||0)-(a.completedAt||a.created||0));
+    return rows.length?orderList(rows,unread):status('还没有历史约定。');
+  }
+  function inboxContent(unread){
+    if(inboxTab==='orders'){
+      const rows=activeTickets().sort(([a,x],[b,y])=>Number(unread.orders.has(b))-Number(unread.orders.has(a))||y.created-x.created);
+      return '<div class="m-even mi-heading"><h2>进行中 · '+rows.length+'</h2>'+
+        flat('orderHistory','历史约定 '+icon('next',15))+'</div>'+
+        (rows.length?orderList(rows,unread):status('目前没有进行中的约定。'));
+    }
+    if(inboxTab==='alerts'){
+      const stock=all();
+      const notices=[...new Set(db.notices.map(a=>a.wid))].map(id=>db.wishes.find(w=>w.id===id)).filter(Boolean);
+      const alerts=notices.sort((a,b)=>Number(unread.alerts.has(b.id))-Number(unread.alerts.has(a.id))).map(w=>{
+        const hits=stock.filter(p=>matches(w,p));
+        if(!hits.length)return '';
+        return btn('matches:'+w.id,photo(hits[0],'m-th')+'<span class="m-grow"><b>'+esc(w.name)+'</b><small>已找到'+hits.length+'件匹配商品</small></span>'+
+          (unread.alerts.has(w.id)?unreadLabel:'')+icon('next',16),'nc-alert');
+      }).join('');
+      return (alerts||status('设置提醒后，新到的匹配商品会出现在这里。'))+
+        list(link('wishes','ask','管理新货提醒',db.wishes.length+' 个搜索条件'));
+    }
+    const lastUpdate=id=>Math.max(chatDrafts.get(id)?.at||0,db.messages[id]?.at(-1)?.at||0);
+    const messages=[...new Set([...Object.keys(db.messages),...chatDrafts.keys()])].reverse()
+      .filter(id=>db.messages[id]?.length||chatDrafts.has(id))
+      .sort((a,b)=>Number(unread.threads.has(b))-Number(unread.threads.has(a))||lastUpdate(b)-lastUpdate(a));
+    return messages.length ? list(messages.map(id=>{
+      const q=get(id),last=db.messages[id]?.at(-1),draft=chatDrafts.get(id);
+      const summary=nc.blocked(db,q)?'已拉黑 · '+esc(last?.text):draft?'<strong class="x-draft-label">草稿</strong> '+esc(draft.text):(last?.mine?'我说 · ':'')+esc(last?.text);
       return btn('chat:'+id,photo(q,'m-th')+'<span><b>'+esc(q.seller)+'同学 · '+esc(q.name)+'</b><small>'+
-        (nc.blocked(db,q)?'已拉黑 · ':last.mine?'我说 · ':'')+esc(last.text)+'</small></span>'+icon('next',16),'mi-thread');
-    }).join('')):status('联系摊主后，可在这里接着聊。'));
-    const alerts='<h2 id="mk-alerts">新货提醒</h2>'+(notices.length?notices.map(w=>{
-      const hits=stock.filter(p=>matches(w,p));
-      if(!hits.length)return '';
-      const fresh=db.notices.some(n=>n.wid===w.id&&!n.read);
-      return btn('matches:'+w.id,photo(hits[0],'m-th')+'<span class="m-grow"><b>'+esc(w.name)+'</b><small>'+hits.length+' 件匹配 · 最高 ¥'+w.max+'</small></span>'+(fresh?'<em>新货</em>':'')+icon('next',16),'nc-alert');
-    }).join(''):status('设置提醒后，新到的匹配商品会出现在这里。'))+
-      list(link('wishes','ask','管理新货提醒',db.wishes.length+' 个搜索条件'));
-    const appointments=`<h2 id="mk-orders">我的约定</h2>${
-   orders.length
-     ? list(
-         orders
-           .reverse()
-           .map(([id, o]) =>
-             link(
-               'order:' + id,
-               'clock',
-               o.ids?.length>1?esc(get(id).seller)+'同学 · 同摊 '+o.ids.length+' 件':esc(get(id).name),
-               `${stageName(o)} · ${esc(o.point)} ${esc(o.day)} ${esc(o.time)}`,
-             ),
-           )
-           .join(''),
-       )
-     : status('还没有约定，面交和自提的进度会显示在这里。')
- }
- `;
-    return nav+(db.arrival&&db.notices.some(n=>n.id==='single'&&!n.read)?alerts+threads+appointments:threads+appointments+alerts);
+        summary+'</small></span>'+(unread.threads.has(id)?unreadLabel:'')+icon('next',16),'mi-thread');
+    }).join('')):status('联系摊主后，可在这里接着聊。');
+  }
+  function selectInboxTab(id){
+    const index=inboxTabs.findIndex(([key])=>key===id);
+    if(index<0)return;
+    const prev=inboxTabs.findIndex(([key])=>key===inboxTab);
+    inboxTab=id;
+    if(page!=='inbox')return go('inbox');
+    window.scrollTo(0,0);
+    if(index===prev)return;
+    const panel=by('conversations');
+    for(const tab of view.querySelectorAll('.mi-tab')){
+      const selected=tab.id==='mi-'+id;
+      tab.setAttribute('aria-selected',String(selected));
+      tab.tabIndex=selected?0:-1;
+    }
+    panel.setAttribute('aria-labelledby','mi-'+id);
+    panel.innerHTML=inboxContent(unreadState());
+    if(window.marketMotion.scrollBehavior()==='smooth')
+      panel.animate([{opacity:.4,transform:'translateX('+(index>prev?10:-10)+'px)'},{opacity:1,transform:'none'}],{duration:165,easing:'ease-out'});
   }
 
   function profile() {
@@ -1055,7 +1488,7 @@
      ['在售', active],
      ['已售', sold],
      ['收藏', db.fav.length],
-     ['待交接', tickets().filter(([,o]) => o.stage === 'ready').length],
+     ['进行中', activeTickets().length],
    ]
      .map(([t, n], i) =>
        btn(
@@ -1070,7 +1503,8 @@
  ${list(link('account', 'user', '账号资料') + link('settings', 'tune', '通知与隐私'))}
  ${list(link('safety','shield','举报与黑名单','查看处理记录、解除拉黑')+link('recent','clock','浏览足迹','找回最近看过的商品')+link('station','box','校园自取柜','开放时段、柜位和路线'))}
  ${!task&&window.Experiment?list(link('records','test','汇总测试记录','查看总表、合并其他设备的记录')):''}
- ${studyLink()}${muted('清闲易刻 4.4 · 交易原型，数据保存在本机。')}`;
+ ${task||window.studyActive?'':`<div class="m-demo-actions">${studyLink()}${btn('resetDemo',icon('reset',16)+'重置演示','m-study m-demo-reset','aria-haspopup="dialog" aria-controls="mk-reset-demo"')}</div>`}
+ ${muted(`${esc(appTitle)} 4.4.0<br>交易仅供演示，数据保存在本机。`)}`;
   }
   function inventory() {
     const [active,sold]=sales(), archived=db.listings.filter(p=>p.hidden);
@@ -1086,12 +1520,50 @@
       ${muted('上方色条按成交件数分布。金额为模拟成交价合计。')}`)+btn('inventory','管理在售商品');
     }
     const hidden=page==='unshelved';
-    const items=hidden?archived:db.listings.filter(p=>!p.hidden);
+    const items=hidden?archived:db.listings.filter(p=>!p.hidden&&!soldItem(p));
     return heading+tabs+(items.length?items.map(raw=>{
       const p=asOwn(raw);
-      return section(`<div class="x-stock">${photo(p,'m-th')}<div><h3>${esc(p.name)}</h3><span>${esc(p.grade)} · ${esc(p.cat)}</span>${price(p.price)}</div></div>
-        <div class="x-stock-actions">${hidden?main('relist:'+p.id,'重新上架'):flat('withdraw:'+p.id,'下架')+flat('change:'+p.id,'编辑商品')+btn('detail:'+p.id,'查看详情','m-chip')}</div>`);
+      const label=p.event?'管理集市':'参加毕业集市';
+      const details=btn('detail:'+p.id,photo(p,'m-th')+'<span class="x-stock-text"><b>'+esc(p.name)+'</b><small>'+esc(p.grade)+' · '+esc(p.cat)+'</small>'+price(p.price)+(p.event?'<small class="x-in-fair">毕业集市 · 6 月 '+fair.dayOf(p)+' 日撤摊</small>':'')+'</span>'+icon('next',17),'x-stock','aria-label="查看详情 '+esc(p.name)+'"');
+      return section(`${details}
+        <div class="x-stock-actions">${hidden?main('relist:'+p.id,'重新上架'):flat('withdraw:'+p.id,'下架')+flat('change:'+p.id,db.edits[p.id]?'继续编辑':'编辑商品')+btn('fairListing:'+p.id,label,'m-chip','aria-label="'+label+' '+esc(p.name)+'"')}</div>`);
     }).join(''):status(hidden?'暂无下架商品。下架后可以在这里重新上架。':'暂时没有在售商品。发布新闲置，或从「已下架」中恢复。'));
+  }
+  // Only commit the fair fields on confirmation. A separate item draft stays private.
+  function fairListing(p){
+    const base=p.fairBase??p.price;
+    const draft=p.event?p:{...p,event:true,fairBase:base,price:'',fairDay:30,fairWas:''};
+    const toggleFair=p.event?toggle('event','参加毕业集市',true,'退出后按普通售价 ¥'+base+' 继续出售。'):
+      '<input type="checkbox" id="mk-event" checked hidden>';
+    return section(`<div class="x-stock">${photo(p,'m-th')}<span class="x-stock-text"><b>${esc(p.name)}</b>
+        <span>普通售价 ${price(base)}</span></span></div>
+        <input id="mk-price" type="hidden" value="${esc(base)}">${toggleFair}${fair.editor(draft)}`)+
+      main('saveFair',p.event?'保存修改':'确认参加')+flat('back','取消');
+  }
+  function saveFair(){
+    const item=db.listings.find(p=>p.id===pid&&!p.hidden);
+    if(!item||soldItem(item))return warn('这件商品已不在售。','[data-mk=saveFair]');
+    const patch={event:by('event').checked,...fair.readEditor()};
+    const error=fair.validate(patch);
+    if(error)return warn(error.message,error.target);
+    patch.price=Number(patch.price);
+    const previous=db.listings,draft=db.edits[pid];
+    db.listings=previous.map(p=>p===item?{...p,...patch}:p);
+    // Preserve unpublished text and the draft's ordinary price across enrollment changes.
+    if(draft){
+      const base=draft.fairBase??draft.price;
+      db.edits[pid]={...draft,...patch,price:patch.event?patch.price:base,
+        fairBase:patch.event?base:null,fairWas:patch.fairWas?base:''};
+    }
+    if(!save()){
+      db.listings=previous;
+      if(draft)db.edits[pid]=draft;
+      clearToast();
+      return warn('保存失败，请清理本机空间后重试。','[data-mk=saveFair]');
+    }
+    track('确认发布',item.name+' · '+(patch.event?'毕业集市 ¥'+patch.price:'退出毕业集市'));
+    window.marketBack();
+    toast(!patch.event?'已退出毕业集市，恢复普通售价':item.event?'已更新集市信息':'已参加毕业集市');
   }
   function account() {
     const p = db.profile;
@@ -1107,16 +1579,16 @@
     return `${section(`${toggle('alerts', '新货提醒', p.alerts, '在应用内展示提醒，关闭后仍保留搜索条件。')}${toggle('display', '公开显示昵称', p.display, '关闭后，商品页使用「匿名同学」。')}${toggle('visible', '展示居住区', p.visible, '在个人主页和摊位展示居住区。')}${main('saveSettings', '保存设置')}`)}${muted('设置和收藏保存在本机。测试模式使用独立样例数据。')}`;
   }
   function validDraft(d, preview = false) {
-    if (d.img == null && !d.photo && !d.media) return '请先添加商品图片，可以使用示例图。';
-    if (!d.name.trim()) return '请输入商品名称。';
-    if (preview && !d.desc.trim()) return '请补充商品描述。';
-    if(preview&&d.event)return fair.validate(d)||'';
-    if (preview && (!(Number(d.price) >= 0.01) || Number(d.price) > 999999))
-      return task===2?'请在普通售价栏输入 26，表示售价为 26 元。':'请在普通售价栏填写价格，可填 0.01 至 999999 元。';
-    return '';
+    if (d.img == null && !d.photo && !d.media) return {target:'.m-upload',message:'请添加一张商品图片。'};
+    if (!d.name.trim()) return {target:'#mk-name',message:'请填写商品名称。'};
+    if (preview && !d.desc.trim()) return {target:'#mk-description',message:'请补充商品描述。'};
+    if (preview && d.event) return fair.validate(d);
+    if (preview && !fair.amount(d.price))
+      return {target:'#mk-price',message:task===2?'请填写 26 元。':d.price?'售价应为 0.01 至 999999 元，最多两位小数。':'请填写售价。'};
+    return null;
   }
   function saveFields() {
-    const d = db.draft;
+    const d = currentDraft();
     if (!by('name')) return;
     Object.assign(d, {
       name: by('name').value,
@@ -1127,10 +1599,10 @@
       ...fair.readEditor(),
       desc: by('description').value,
     });
-    save();
+    return save();
   }
   function editor() {
-    const d = db.draft,
+    const d = currentDraft(),
       has = d.img != null || d.photo || d.media;
     const photoField = has
       ? `<div class="m-row">${photo(d, 'm-th')}<span class="m-grow"><b>${d.photo ? '相册图片' : d.media?'商品图片':'教材示例图'}</b><br>${muted('1 张图片')}</span>${flat('clearPhoto', '移除')}</div>`
@@ -1150,22 +1622,19 @@
  ${field('price', '普通售价 / 元', d.fairBase??d.price, '由你决定', 'number')}
  ${d.history.length ? flat('versions', '查看并恢复旧稿 · ' + d.history.length) : ''}`)}
  ${section(toggle('event', '上架到毕业集市', d.event, '开启后可设置活动价和撤摊日期')+fair.editor(d))}
- ${two(btn('saveDraft', '保存草稿'), main('preview', '预览商品'))}`;
+ ${two(btn('saveDraft', '保存草稿'), main('preview', d.id?'预览修改':'预览商品'))}`;
+  }
+  function draftVersion(d) {
+    const {name,desc,price,grade,cat,usedAI,event,fairBase=null,fairWas='',fairDay=null}=d;
+    return {name,desc,price,grade,cat,usedAI,event,fairBase,fairWas,fairDay};
   }
   function generate() {
     saveFields();
-    const d = db.draft,
+    const d = currentDraft(),
       reason = validDraft(d);
-    if (reason) return warn(reason);
+    if (reason) return warn(reason.message,reason.target);
     if (d.desc || d.price || d.usedAI)
-      d.history.unshift({
-        name: d.name,
-        desc: d.desc,
-        price: d.price,
-        grade: d.grade,
-        cat: d.cat,
-        usedAI: d.usedAI,
-      });
+      d.history.unshift(draftVersion(d));
     const name = d.name.trim();
     d.desc = d.usedAI
       ? `${d.name.trim()}，${d.grade}。支持校内面交，见面可检查实物。`
@@ -1178,11 +1647,11 @@
     toast('已生成草稿，内容可修改');
   }
   function publish() {
-    const d = db.draft,
+    const d = currentDraft(),
       why = validDraft(d, true);
     if (why) {
-      go('publish');
-      return warn(why);
+      window.marketBack();
+      return warn(why.message,why.target);
     }
     if(task===5&&!db.publishFailed&&(d.media==='text-48'||d.name.includes('数据结构'))){
       db.publishFailed=true;
@@ -1201,24 +1670,34 @@
       id: d.id || key(),
       seller: db.profile.display ? db.profile.name : '匿名',
       price: Number(d.price),
+      hidden:false,
       own: true,
       dist: 0,
       place: db.profile.residence,
     };
+    const previousListings=db.listings;
     db.listings = [p, ...db.listings.filter((x) => x.id !== p.id)];
-    db.draft = blankDraft();
+    if (d.id) delete db.edits[d.id];
+    else db.draft = blankDraft();
     if(task===5&&db.publishRecovered&&db.heldDraft){
       const changed=Object.keys(db.heldDraft).filter(k=>db.heldDraft[k]!==d[k]);
       recoveryEvent('恢复完成','发布中断',changed.length?'已上架，重试前调整 '+changed.length+' 个字段':'草稿内容完整，重试上架成功');
       delete db.heldDraft;
     }
-    save();
+    if (!save()) {
+      db.listings=previousListings;
+      if (d.id) db.edits[d.id]=d;
+      else db.draft=d;
+      clearToast();
+      return warn('未能保存商品。草稿还在，请缩小图片或清理存储空间后重试。','[data-mk="confirmPublish"]');
+    }
     track(
       '确认发布',
       `${p.name} · ¥${p.price} · ${p.usedAI ? '使用 AI' : '手动填写'} · ${p.img === 5||p.media ? '示例图' : '自行选图'}`,
     );
     stack = [];
     go('published', p.id, true);
+    if (d.id) toast('已保存修改，原商品已更新');
     const title = norm(p.name);
     if (
       p.img === 5 &&
@@ -1234,16 +1713,16 @@
       achieve(2, '高数第七版下册 · 示例图 · AI 草稿 · 补充有笔记 · 自定 ¥26 · 已上架');
   }
   function preview() {
-    const d = db.draft;
+    const d = currentDraft();
     if(task===5&&db.publishFailed&&!db.publishRecovered)return '<section class="fix44"><div>'+icon('clock',21)+' 刚才的发布没有成功</div><p>网络短暂中断，现在已恢复。商品还没上架，图片和填写的内容都保留在草稿中。</p>'+two(btn('back','回到草稿'),main('confirmPublish','重新发布'))+'</section>'+
       section('<div class="m-row">'+photo(d,'m-th')+'<span class="m-grow"><b>'+esc(d.name)+'</b><br>'+price(d.price)+' · '+esc(d.grade)+'</span></div><p>'+esc(d.desc)+'</p>');
 
     return `${photo(d, 'm-heroimg')}${section(`<h2>${esc(d.name)}</h2><div class="m-row">${price(d.price)}${tag(esc(d.cat))}${tag(esc(d.grade))}</div><p>${esc(d.desc)}</p>${muted(d.event ? '发布后加入毕业集市' : '发布到校园集市')}`)}
  ${d.event?fair.badge({...d,own:true}):''}
  ${status('请核对描述与价格。此处为模拟发布，商品仅在本机可见。')}
- ${two(btn('back', '返回修改'), main('confirmPublish', '确认发布'))}`;
+ ${two(btn('back', '返回修改'), main('confirmPublish', d.id?'保存修改':'确认发布'))}`;
   }
-  function screen() {
+  function screen(unread) {
     const p = get(),
       o = order();
     switch (page) {
@@ -1272,6 +1751,7 @@
       case 'map':
         return window.campusStation.map(appointment?.point || o?.point || p.place);
       case 'cancel':
+        if(locked(o))return orderPage(p);
         return `${ticketView(p,o)}${section(`<h2>${o.ids?.length>1?'要取消这 '+o.ids.length+' 件商品的面交吗？':'要取消这次预约吗？'}</h2><p>取消后，原预约和交接凭证会立即作废。想换个时间，可以重新商量。</p>${main(o.mode === '面交' ? 'meet' : 'pickup', o.mode === '面交' ? '重新商量时间' : '更换自提点')}${btn('doCancel', '确认取消预约', 'm-btn m-danger')}${flat('back', '保留原预约')}`)}`;
       case 'verify':
         return `${ticketView(p,o)}${section(`${tag('当前为卖家视角')}<h3>请买家出示交接码</h3>${field('code', '输入买家提供的 4 位数字', '', '交接码', 'number')}${main('checkCode', '核验交接码')}${flat('back', '切回买家视角')}`)}${muted('模拟核验，仅用于演示交接流程。')}`;
@@ -1290,7 +1770,8 @@
         section('<h2>更新汇总表</h2><p>重新生成会用已保留的记录覆盖自动汇总表。手工标注前请另存副本。如多人共用设备，请由主试保管文件。</p>'+btn('rebuild','重新导出全部记录'));
       }
       case 'inbox':
-        return inbox();
+        return inbox(unread);
+      case 'orderHistory':return orderHistory(unread);
       case 'profile':
         return profile();
       case 'account':
@@ -1305,9 +1786,11 @@
       case 'favorites':
         return db.fav.length
           ? grid(all().filter((p) => db.fav.includes(p.id)))
-          : `${status('点商品图上的爱心，就能在这里找到它。')}${main('home', '去逛集市')}`;
+          : `${status('点商品图上的星星，就能在这里找到它。')}${main('home', '去逛集市')}`;
       case 'inventory': case 'sold': case 'unshelved':
         return inventory();
+      case 'fairListing':
+        return fairListing(p);
       case 'graduation':
         return fair.page(all(),db);
       case 'publish':
@@ -1322,12 +1805,12 @@
           `<h2>参考区间 ¥22–28</h2><p>同校近 30 天内有 3 笔同教材、相近成色的模拟成交，价格分别为 ¥22、¥25、¥28。</p>${status('样本较少，估价不稳定。请结合版本、笔记和磨损情况自主定价。')}${btn('back', '返回编辑')}`,
         );
       case 'versions':
-        return `${muted('重新生成前会保存当前版本。恢复后也可以再切回。')}${db.draft.history.map((d, i) => section(`<h3>${esc(d.name)} · ${d.price ? '¥' + esc(d.price) : '未定价'}</h3><p>${esc(d.desc) || '尚未填写'}</p>${btn('restore:' + i, '恢复这一版')}`)).join('')}`;
+        return `${muted('重新生成前会保存当前版本。恢复后也可以再切回。')}${currentDraft().history.map((d, i) => section(`<h3>${esc(d.name)} · ${d.price ? '¥' + esc(d.price) : '未定价'}</h3><p>${esc(d.desc) || '尚未填写'}</p>${btn('restore:' + i, '恢复这一版')}`)).join('')}`;
       default:
         return home();
     }
   }
-  function navigation() {
+  function navigation(unread) {
     const p = get();
     if(page==='detail'&&p.own)return '<div class="m-dock">'+btn('inventory','管理商品')+(p.hidden?main('relist:'+p.id,'重新上架'):main('change:'+p.id,'编辑商品'))+'</div>';
     if(['detail','trust','chat'].includes(page)&&nc.blocked(db,p))return '<div class="m-dock">'+btn('report','举报')+main('unblock:'+p.id,'解除拉黑')+'</div>';
@@ -1339,8 +1822,9 @@
     }
     if (page === 'trust')
       return `<div class="m-dock">${btn('back', '返回上一页')}${order() && order().stage !== 'canceled' ? main('order', '查看交接进度') : main('meet', '约面交')}</div>`;
+    if (page === 'meet' && !by('time')) return '';
     if (page === 'meet' || page === 'pickup')
-      return `<div class="m-dock">${main('book', page === 'meet' ? (appointment?.ids?.length>1?'一起约面交 · '+appointment.ids.length+' 件':'发送面交预约') : '预约自取柜')}</div>`;
+      return `<div class="m-dock">${main('book', page === 'meet' ? (appointment?.ids?.length>1?'一起约面交 · '+appointment.ids.length+' 件':'发送面交预约') : (order()?.stage==='pending'&&order()?.mode==='自提'?'确认取件地点':'确认预约'))}</div>`;
     if (page === 'wish') return `<div class="m-dock">${main('saveWish',wishAction())}</div>`;
     const active =
       {
@@ -1352,32 +1836,86 @@
         edit: 'publish',
         preview: 'publish',
         published: 'publish',
-        order: 'inbox',
+        order: 'inbox', orderHistory: 'inbox',
         chat: 'inbox',
         review: 'inbox',
       }[page] || page;
-    return `<nav class="m-nav" aria-label="主导航">${tabs.map((t, i) => btn(t, `<span>${icon(['store', 'ask', 'plus', 'inbox', 'user'][i], 23)}</span>${['集市', '帮我找', '发布', '消息', '我的'][i]}${t === 'inbox' && db.notices.some((a) => !a.read) ? '<i class="m-dot"></i>' : ''}`, `${t === active ? 'm-now' : ''} ${i === 2 ? 'm-pub' : ''}`)).join('')}</nav>`;
+    return `<nav class="m-nav" aria-label="主导航">${tabs.map((t, i) => btn(t, `<span>${icon(['store', 'ask', 'plus', 'inbox', 'user'][i], 23)}</span>${['集市', '帮我找', '发布', '消息', '我的'][i]}${t === 'inbox' && unread.total ? '<i class="m-dot" role="img" aria-label="'+unread.total+' 条未读"></i>' : ''}`, `${t === active ? 'm-now' : ''} ${i === 2 ? 'm-pub' : ''}`)).join('')}</nav>`;
   }
   function render() {
-    const title = page==='wish'&&editingWish?'修改新货提醒':titles[page];
+    window.marketMotion.finish();
+    markRead();
+    const unread=unreadState();
+    watchExpiry(unread.until);
+    const title = page==='wish'&&editingWish?'修改新货提醒':page==='fairListing'&&get().event?'管理毕业集市':titles[page];
     view.dataset.screen=page;
-    document.title = `${title} · 清闲易刻`;
+    document.title = page === 'home' ? appTitle : `${title} · ${appTitle}`;
     const head =
       page === 'home'
-        ? `<header class="m-top"><span class="m-brand">${icon('store', 23)}</span><span class="m-word">清闲易刻</span>${btn('residence',icon('pin',13)+'<span>'+esc(nc.short[nc.places.indexOf(db.profile.residence)]||'居住区')+'</span>⌄','nc-loc','aria-label="更改我的居住区"')}<span class="m-push"></span>${studyLink()}</header>`
-        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='graduation'?'':page !== 'search' ? btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"') : btn('topFilters',icon('tune',15)+' 搜索与筛选','m-chip')}</header>`;
+        ? `<header class="m-top"><span class="m-brand">${icon('store', 23)}</span><span class="m-word">清闲易刻</span>${btn('residence',icon('pin',13)+'<span>'+esc(nc.short[nc.places.indexOf(db.profile.residence)]||'居住区')+'</span>','nc-loc','aria-label="更改我的居住区"')}<span class="m-push"></span>${studyLink()}</header>`
+        : page === 'search' ? searchHeader()
+        : `<header class="m-header">${btn('back', icon('back', 23), 'm-round', 'aria-label="返回"')}<h1>${title}</h1>${page==='inbox'&&unread.total?flat('readAll','全部已读'):''}${page === 'detail' && !get().own ? favorite(get()) : ''}${page === 'profile' ? btn('settings', icon('tune'), 'm-round', 'aria-label="设置"') : ''}${page === 'publish' && db.draft.name ? flat('clearDraft', '清空草稿') : ''}${page==='residence'?flat('back','完成'):page==='graduation'?btn('inventory','参加集市','x-fair-enter'):page==='fairListing'?'':btn('search', icon('search', 22), 'm-round', 'aria-label="搜索"')}</header>`;
     root.dataset.screen=page;
     view.innerHTML =
-      head + `<main class="m-stack"><div id="mk-error" role="alert" hidden></div>${screen()}</main>`;
-    dock.innerHTML = navigation();
+      head + `<main class="m-stack"><div id="mk-error" role="alert" hidden></div>${screen(unread)}</main>`;
+    dock.innerHTML = navigation(unread);
+    observePickups();
+    window.marketFeed.bind();
+    syncFilterAction();
   }
-  function warn(text) {
-    const e = by('error');
-    e.className = 'm-warn';
-    e.hidden = false;
-    e.textContent = text;
-    if(!task||task>3)e.scrollIntoView({ block: 'center' });
-    track('表单纠错', text);
+  // Keep one error next to the first invalid control. Unrelated edits leave it alone.
+  function clearFieldError(changed){
+    const note=by('error');
+    if(!note || note.hidden)return;
+    if(changed && (!note.dataset.clearOn || !changed.closest(note.dataset.clearOn)))return;
+    for(const control of view.querySelectorAll('[aria-describedby="mk-error"]')){
+      control.removeAttribute('aria-invalid');
+      control.removeAttribute('aria-describedby');
+    }
+    note.hidden=true;
+    note.textContent='';
+  }
+  window.marketClearError=clearFieldError;
+  function warn(text,selector){
+    clearFieldError();
+    const note=by('error');
+    const field=selector && view.querySelector(selector);
+    // Side-by-side inputs need a full-width line below the pair.
+    const anchor=field?.closest('.m-both,.x-composer') || field?.closest('label') || field;
+    if(anchor)anchor.after(note);
+    else view.querySelector('main').append(note);
+    note.className='m-warn';
+    note.dataset.clearOn=({
+      '#mk-fair-price':'#mk-fair-price,#mk-price,#mk-fair-show,#mk-event',
+      '#mk-fair-day':'#mk-fair-day,#mk-event',
+      '#mk-time':'#mk-time,#mk-day',
+      '.st-choice-list':'#mk-point'
+    })[selector] || selector || '';
+    note.hidden=false;
+    note.textContent=text;
+    if(field){
+      field.setAttribute('aria-describedby',note.id);
+      if(!field.matches('button'))field.setAttribute('aria-invalid','true');
+    }
+    // Read geometry after the custom time picker and the study header are in place.
+    requestAnimationFrame(()=>{
+      if(!note.isConnected || note.hidden || note.textContent!==text || !note.getClientRects().length)return;
+      const control=field?.hidden?field.parentElement.querySelector('.q-choose'):field;
+      if(control && control!==field){
+        control.setAttribute('aria-invalid','true');
+        control.setAttribute('aria-describedby',note.id);
+      }
+      const top=Math.max(0,document.getElementById('qBar')?.getBoundingClientRect().bottom||0,
+        view.querySelector('.m-header')?.getBoundingClientRect().bottom||0)+12;
+      const bottom=Math.min(window.visualViewport?.height||innerHeight,
+        dock.firstElementChild?.getBoundingClientRect().top||innerHeight)-12;
+      const rect=note.getBoundingClientRect();
+      const context=control?.closest('.m-field')||control;
+      const start=Math.max(context?.getBoundingClientRect().top??rect.top,rect.bottom-(bottom-top));
+      const delta=start<top?start-top:rect.bottom>bottom?rect.bottom-bottom:0;
+      if(delta)window.scrollBy({top:delta,behavior:window.marketMotion.scrollBehavior()});
+    });
+    track('表单纠错',text);
   }
 
   function rememberUndo(fields) {
@@ -1387,35 +1925,64 @@
   function activate(action) {
     const [a, id] = action.split(/:(.*)/),
       p = get(),
-      d = db.draft;
+      d = currentDraft();
     const prohibit=()=>nc.blocked(db,p);
     if(task===5&&db.publishFailed&&!db.publishRecovered&&page==='preview'&&['back','confirmPublish'].includes(a))beginRecovery('发布中断',a==='back'?'返回草稿':'点击重新发布');
     if(['meet','pickup','book','send','phraseChat'].includes(a)&&prohibit())return toast('已拉黑该摊主，解除后才能联系。');
+    if(['meet','pickup','cancel','doCancel','book'].includes(a)&&locked(order()))return showCurrentOrder();
     switch (a) {
-      case 'inboxAt':{
-        if(page!=='inbox')go('inbox');
-        by(id)?.scrollIntoView({block:'start',behavior:'instant'});
+      case 'resetDemo':
+        if (page==='profile' && !task && !window.studyActive) by('reset-demo').showModal();
+        return;
+      case 'cancelReset':
+        return by('reset-demo').close();
+      case 'confirmReset':
+        if (!by('reset-demo').open || page!=='profile')return;
+        by('reset-demo').close();
+        if (task || window.studyActive)return;
+        return toast(window.marketResetDemo()?'演示已重置':'重置失败，请检查本机存储空间。');
+      case 'readAll':
+        markRead(true);
+        render();
+        return toast('已全部标为已读');
+      case 'inbox':
+        inboxTab=null;
+        return go('inbox');
+      case 'inboxAt':
+        selectInboxTab(id);
         track('消息分区',id);return;
+      case 'reside':{
+        const place=nc.places[Number(id)];
+        if(!place||place===db.profile.residence)return;
+        db.profile.residence=place;
+        save();
+        track('更改居住区',place);
+        nc.updatePlace(view,place);
+        scan();
+        return;
       }
-      case 'reside':
-        db.profile.residence=nc.places[Number(id)]||nc.places[0];
-        save();track('更改居住区',db.profile.residence);window.marketBack();scan();return toast('已更新附近商品和自取柜');
       case 'browse':{
         const message=browse.act(id,filter);
-        limit=20;render();track('层级筛选',message);return;
+        const category=id.startsWith('go/');
+        applyFilters(!category);
+        if(category)window.marketFeed.firstResults(true);
+        track('层级筛选',message);return;
       }
       case 'fair': {
+        const stall = db.fairFilters?.focus;
         const dest=fair.act(id,db);
         track('毕业集市',id);
         if(dest===false)return;
         if(dest==='graduation')return go('graduation');
-        render();return;
+        showStall(stall);
+        if(!stall && id.startsWith('change:'))window.marketFeed.firstResults();
+        return;
       }
       case 'blockNow':
       case 'fileReport':{
         if(a==='fileReport'){
           const choice=view.querySelector('[name=ncReason]:checked');
-          if(!choice)return warn('请点选最符合实际情况的一项举报原因，再提交。');
+          if(!choice)return warn('请选择举报原因。','.nc-reasons');
           const r={id:'SX'+key().slice(-6).toUpperCase(),seller:p.seller,name:p.name,pid,when:Date.now(),reason:nc.reasons[Number(choice.value)],note:document.getElementById('nc-note').value.trim(),state:'已登记 · 模拟'};
           db.reports.unshift(r);
           track('提交举报',pid+'｜'+r.reason);
@@ -1439,8 +2006,7 @@
       case 'matches':{
         const w=db.wishes.find(w=>w.id===id);
         if(!w)return go('wishes');
-        db.notices.forEach(a=>{if(a.wid===id)a.read=true});
-        save(); go('matches',id);
+        go('matches',id);
         track('查看匹配',w.name+'｜'+all().filter(p=>matches(w,p)).length);
         return;
       }
@@ -1468,35 +2034,46 @@
         return;
       }
       case 'topFilters':
-        window.scrollTo({top:0,behavior:'smooth'});
+        setFiltersFolded(view.querySelector('.x-adjust').getAttribute('aria-expanded')==='true');
+        return;
+      case 'viewResults':
+        setFiltersFolded(true);
+        view.querySelector('.x-adjust').focus({preventScroll:true});
+        return;
+      case 'relax':
+      case 'loosen':
+        filter=withoutFilter(id);
+        if (a==='relax' && page==='search') filter.folded=true;
+        applyFilters();
+        if (page==='search' && a==='relax') window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
         return;
       case 'clearRecent':
         db.recent=[]; save(); render(); return;
       case 'clearHistory':
-        db.history=[]; save(); render(); return;
+        db.history=[]; save();
+        window.marketMotion.refresh(() => { view.querySelector('.x-suggestions').outerHTML=chips(); });
+        return;
       case 'query': {
         const suggestions=db.history?.length ? db.history : ['耳机','自行车','计算器','台灯','保温杯'];
         by('query').value=suggestions[Number(id)] || '';
         return activate('submitQuery');
       }
-      case 'submitQuery':
-        filter.q=val('query');
+      case 'submitQuery': {
+        if(invalidSearchPrice())return;
+        readQuery();
         rememberSearch();
-        limit=20;
-        by('query').blur();
-        by('results').innerHTML=resultArea();
+        by('query').value=filter.q;
+        delete filter.rawQuery;
+        setFiltersFolded(true);
         track('提交检索',filter.q+' · '+results().length+' 件');
-        if (filter.q) later(()=>{
-          if(page!=='search')return;
-          by('results')?.scrollIntoView({block:'start',behavior:'instant'});
-        },240);
         return;
+      }
       case 'undo':
         if (undoAction) { const restore=undoAction; undoAction=null; restore(); save(); render(); track('撤销','已恢复'); }
         return;
       case 'grade':
         filter.grade=!filter.grade;
-        limit=20;render();return;
+        applyFilters();return;
       case 'more': {
         const current=window.scrollY;
         limit+=20;
@@ -1505,32 +2082,38 @@
         return;
       }
       case 'cat':
-        limit=20;
         filter.cat = id;filter.path=[];
-        render();
+        applyFilters();
         track('切换分类', id);
         return;
       case 'sort':
-        limit=20;
         filter.sort = id;
-        render();
+        applyFilters();
         track('商品排序', id);
         return;
       case 'resetFilter':
-        limit=20;
         filter = freshFilter();
-        if (page === 'home') {
-          render();
-          return;
-        }
-        return go('search');
+        applyFilters();
+        if (page === 'search') window.scrollTo({top:0,behavior:window.marketMotion.scrollBehavior()});
+        return;
       case 'favorite': {
         const on = db.fav.includes(id);
         db.fav = on ? db.fav.filter((k) => k !== id) : [...db.fav, id];
         save();
-        render();
-        track('收藏', `${get(id).name} · ${on ? '取消' : '加入'}`);
-        return toast(on ? '已从收藏移除' : '已收藏，可在「我的」中查看');
+        const name=get(id).name;
+        // Keep the grid and its scroll position intact unless a tile was removed.
+        if(page==='favorites')render();
+        else for(const button of view.querySelectorAll('[data-mk="favorite:'+CSS.escape(id)+'"]')){
+          button.classList.toggle('m-faved',!on);
+          button.setAttribute('aria-pressed',String(!on));
+          button.setAttribute('aria-label',(on?'收藏':'取消收藏')+name);
+          const star=button.querySelector('svg');
+          star.setAttribute('fill',on?'none':'currentColor');
+          if(!on && window.marketMotion.scrollBehavior()==='smooth')
+            star.animate([{transform:'scale(.9)'},{transform:'scale(1.12)'},{transform:'scale(1)'}],{duration:185,easing:'ease-out'});
+        }
+        track('收藏', `${name} · ${on ? '取消' : '加入'}`);
+        return toast(on ? '已取消收藏' : '已收藏');
       }
       case 'detail': {
         const item=get(id);
@@ -1566,11 +2149,31 @@
       case 'revisitStall':
         fair.act('focus:'+fair.codeOf(p),db);
         return go('graduation');
+      case 'addFromStall':{
+        const ids=appointment.ids||[pid],err=bundleError(ids);
+        if(err)return toast(err);
+        fair.act('visit:'+fair.codeOf(p)+':'+pid,db,ids);
+        return go('graduation');
+      }
       case 'bundle':{
         const ids=id.split(','),err=bundleError(ids);
         if(err)return toast(err);
-        appointment={ids,point:get(ids[0]).place,day:'今天',time:'18:30'};
-        return go('meet',ids[0]);
+        const first=get(ids[0]),source=stack.at(-1);
+        const resume=source?.page==='meet'&&fair.codeOf(get(source.pid))===fair.codeOf(first)&&get(source.pid).seller===first.seller;
+        const previous=resume?appointment:bookingDrafts[first.id]?.meet;
+        if(resume){
+          stack.pop();
+          fair.returnToSource(db);
+        }
+        appointment={ids,point:previous?.point??first.place,day:previous?.day||'今天',time:previous?.time??'18:30'};
+        const slots=meetingSlots();
+        const slot=slots?.options.find(s=>s.label===appointment.day);
+        const conflict=previous&&slots?.options.length&&(!slot||!inSlot(slot,appointment.time));
+        if(conflict)appointment.time='';
+        delete bookingDrafts[first.id];
+        go('meet',first.id,resume);
+        if(conflict)warn('原时间不在可约时段内。最早撤摊时间是 6 月 '+slots.end+' 日 21:00，请重新选时间。','#mk-time');
+        return;
       }
       case 'order':{
         const k=id||pid,t=db.orders[k];
@@ -1581,18 +2184,17 @@
         const prev = order();
         if(task===4&&db.changeAsked&&pid==='sport-7-2')beginRecovery('面交改期','重新打开预约');
         if(a==='pickup'&&prev?.ids&&prev.stage!=='canceled')return go('order',prev.ids[0]);
-        if (prev?.stage === 'done') return go('order');
+        const sameMode=prev && prev.stage!=='canceled' && prev.mode===(a==='meet'?'面交':'自提');
+        const forms=bookingDrafts[pid]??={};
         const point =
           a === 'pickup' ? ''
             : pid === 'book'
               ? '第一食堂南门'
               : p.place;
-        appointment = {
-          point,
-          day: '今天',
-          time: '18:30',
-          ...(prev?.stage!=='canceled'&&prev?.mode === (a === 'meet' ? '面交' : '自提') ? prev : {}),
-        };
+        appointment=forms[a]??={point,day:'今天',time:'18:30',...(sameMode?prev:{})};
+        // Toggling back is a return, not another level in the back stack.
+        if(['meet','pickup'].includes(page)&&stack.at(-1)?.page===a&&stack.at(-1).pid===pid)
+          return window.marketBack();
         return go(a);
       }
       case 'time':
@@ -1613,17 +2215,16 @@
         return;
       }
       case 'phraseChat':
-        by('msg').value=id;
-        return activate('send');
       case 'send': {
-        const text = val('msg');
-        if (!text) return warn('还没有消息内容。请在输入框里写一句话，或选择常用问句。');
+        const text = a==='phraseChat'?id:val('msg');
+        if (!text) return warn('请先输入消息。','#mk-msg');
         const records = (db.messages[pid] ??= []);
         records.push({ mine: true, text, at:Date.now() });
-        save();
+        if (!save()) { records.pop(); return; }
+        if (a==='send') chatDrafts.delete(pid);
         render();
         window.scrollTo(0, document.body.scrollHeight);
-        const id = pid;
+        const threadId = pid;
         track('发出消息', p.name);
         later(() => {
           if(nc.blocked(db,p))return;
@@ -1632,14 +2233,16 @@
             : /价|便宜|优惠/.test(text)?'暂时按标价出哦。'
             : /寄存|柜|自提/.test(text)?'可以放在自取柜。预约时选好柜子，记得看开放时间。'
             : '收到啦，方便的话可以在预约里选时间和地点。';
-          records.push({mine:false,text:reply,at:Date.now()});
+          const viewing=page==='chat' && pid===threadId;
+          records.push({mine:false,text:reply,at:Date.now(),read:viewing&&!document.hidden});
           save();
           if(page==='inbox')render();
-          if (page === 'chat' && pid === id) {
-            const draft = val('msg');
-            render();
-            by('msg').value = draft;
-            window.scrollTo(0, document.body.scrollHeight);
+          else if(!viewing)refreshBadges();
+          if (viewing) {
+            const dialog=view.querySelector('.x-dialog');
+            dialog.querySelector('.x-typing')?.remove();
+            dialog.insertAdjacentHTML('beforeend','<div class="m-bubble">'+esc(reply)+'</div>');
+            if(document.activeElement!==by('msg'))window.scrollTo(0, document.body.scrollHeight);
           }
         }, 1000);
         return;
@@ -1655,14 +2258,22 @@
           }else prev.stage='canceled';
           save();
           track('取消预约', p.name);
+          delete bookingDrafts[pid];
           stack = [];
           go('order', pid, true);
         }
         return;
       case 'checkCode':
-        if (val('code') !== '4268') return warn('交接码不匹配，请与买家重新核对。');
+        if (val('code') !== '4268') return warn('交接码不对，请和买家核对。','#mk-code');
       case 'complete':
         if (order()?.stage === 'ready') {
+          if(order().mode==='自提'){
+            const door=view.querySelector('.st-assigned[aria-expanded="true"]');
+            if(!door||!stored(order())||!window.campusStation.canAccess(order().point)){
+              window.campusStation.refreshTicket();
+              return;
+            }
+          }
           setTicket(pid,order(),{stage:'done',completedAt:Date.now()});
           save();
           track('交接完成', p.name + ' · ' + order().mode);
@@ -1685,6 +2296,7 @@
         return;
       case 'keyword':
         by('keyword').value = id;
+        clearFieldError(by('keyword'));
         wishForm.name = id;
         refreshWish();
         track('选择求购关键词', id);
@@ -1698,6 +2310,7 @@
             id +
             '。';
         saveFields();
+        clearFieldError(area);
         track('添加商品描述', id);
         return;
       }
@@ -1706,12 +2319,13 @@
       case 'clearExtras':
         wishForm.grade=false;wishForm.cat='全部';wishForm.path=[];render();return;
       case 'filterWish':
-        return newWish({ name: filter.q, max: filter.max, dist: filter.dist,cat:filter.cat,grade:filter.grade,path:filter.path||[] });
+        return newWish({ name: filter.q, max: filter.strict?(Number(filter.max)-.01).toFixed(2):filter.max, dist: filter.dist,cat:filter.cat,grade:filter.grade,path:filter.path||[] });
       case 'editWish':
         return newWish(db.wishes.find((w) => w.id === id));
       case 'pauseWish': {
         const w = db.wishes.find((w) => w.id === id);
         w.paused = !w.paused;
+        if (w.paused) for (const n of db.notices) if(n.wid===id)n.read=true;
         save();
         render();
         scan();
@@ -1751,6 +2365,8 @@
         save();
         render();
         return;
+      case 'saveFair':
+        return saveFair();
       case 'clearDraft':
         rememberUndo(['draft']);
         db.draft = blankDraft();
@@ -1761,20 +2377,19 @@
       case 'generate':
         return generate();
       case 'saveDraft':
-        saveFields();
+        if (!saveFields()) return;
         track('保存草稿', d.name);
         return toast('草稿已保存');
       case 'preview': {
         saveFields();
         const msg = validDraft(d, true);
-        if (msg) return warn(msg);
+        if (msg) return warn(msg.message,msg.target);
         return go('preview');
       }
       case 'restore': {
         const version = d.history.splice(Number(id), 1)[0];
         if (!version) return;
-        const { name, desc, price, grade, cat, usedAI } = d;
-        d.history.unshift({ name, desc, price, grade, cat, usedAI });
+        d.history.unshift(draftVersion(d));
         Object.assign(d, version);
         save();
         track('恢复草稿', d.name);
@@ -1785,7 +2400,7 @@
       case 'confirmPublish':
         return publish();
       case 'change':
-        db.draft = JSON.parse(JSON.stringify(get(id)));
+        db.edits[id] ??= structuredClone(get(id));
         return go('edit', id);
       case 'relist': {
         const entry=db.listings.find(p=>p.id===id);
@@ -1796,16 +2411,15 @@
         return;
       }
       case 'withdraw':
-        rememberUndo(['draft','listings']);
+        rememberUndo(['listings']);
         db.listings = db.listings.map(x => x.id===id ? {...x,hidden:true} : x);
-        if (d.id === id) db.draft = blankDraft();
         save();
         render();
         toast('商品已下架 · 撤销','undo');
         return;
       case 'saveProfile':
-        if (!val('nickname'))return warn('请为自己取一个昵称，例如小满。');
-        if (!val('stall'))return warn('请填写展示给买家的摊位名称，例如小满的摊位。');
+        if (!val('nickname'))return warn('请填写昵称。','#mk-nickname');
+        if (!val('stall'))return warn('请填写摊位名称。','#mk-stall');
         Object.assign(db.profile, {
           name: val('nickname'),
           stall: val('stall'),
@@ -1822,6 +2436,7 @@
           display: by('display').checked,
           visible: by('visible').checked,
         });
+        if (!db.profile.alerts) for(const n of db.notices)n.read=true;
         save();
         go('profile');
         toast('设置已保存');
@@ -1840,28 +2455,72 @@
     activate(action);
   });
   root.addEventListener('input', (e) => {
-    if (by('error')) by('error').hidden = true;
+    clearFieldError(e.target);
+    if(e.target.id==='br-max')browse.editBudget(filter,e.target);
+    if(page==='fairListing'){
+      fair.readEditor();
+      view.querySelector('[data-mk=saveFair]').textContent=by('event').checked?(get().event?'保存修改':'确认参加'):'退出毕业集市';
+    }
+    if (page==='chat' && e.target.id==='mk-msg') {
+      const text=e.target.value;
+      if (text.trim()) chatDrafts.set(pid,{text,at:Date.now()});
+      else chatDrafts.delete(pid);
+    }
     if (page === 'publish' || page === 'edit') saveFields();
     if (page === 'wish') {
       Object.assign(wishForm, {name:val('keyword'),max:val('budget'),dist:Number(val('range')),
         days:Number(val('days')),notify:by('notify').checked});
       refreshWish();
     }
-    if (page === 'search') {
-      limit=20;
-      filter.q = val('query');
-      filter.max = val('max');
-      filter.dist = Number(val('dist'));
-      by('results').innerHTML = resultArea();
-    }
+    if (page === 'search' && !e.isComposing) readFilters(e.target);
     if (page === 'meet' || page === 'pickup') {
       appointment.point = val('point');
       appointment.time = val('time');
       if(e.target.id==='mk-time')appointment.timeChosen=true;
       appointment.day = val('day');
+      if (page==='meet' && e.target.id==='mk-day' && meetingSlots()) return render();
       for (const button of view.querySelectorAll('[data-mk^="time:"]'))
         button.classList.toggle('m-picked', button.dataset.mk === 'time:' + appointment.time);
     }
+  });
+  function readQuery() {
+    const raw=val('query');
+    if (raw===(filter.rawQuery ?? filter.q)) return false;
+    const {words,cap,strict}=fair.parseBudget(raw);
+    // Leave the text and caret alone until submit. A manually entered cap wins.
+    if (!filter.max || filter.autoPrice) {
+      filter.max=cap?String(cap):'';
+      filter.autoPrice=!!cap;
+      filter.strict=strict;
+      by('max').value=filter.max;
+      clearFieldError(by('max'));
+    }
+    filter.q=words;
+    filter.rawQuery=cap?raw:undefined;
+    return true;
+  }
+  function invalidSearchPrice(){
+    const input=by('max');
+    if(!input||(!input.validity.badInput&&(!input.value||fair.amount(input.value))))return false;
+    warn('最高价应为 0.01 至 999999 元，最多两位小数。','#mk-max');
+    return true;
+  }
+  function readFilters(input) {
+    if (input.id==='mk-query') {
+      if (!readQuery()) return;
+      // A new keyword in the pinned search box starts at the first match.
+      if (scrollY>0) window.scrollTo(0,0);
+    }
+    if (input.id==='mk-max') {
+      if(invalidSearchPrice())return;
+      Object.assign(filter,{max:val('max'),autoPrice:false,strict:false,rawQuery:undefined});
+      by('query').value=filter.q;
+    }
+    if (input.id==='mk-dist') filter.dist=Number(val('dist'));
+    updateResults(input.id !== 'mk-dist');
+  }
+  root.addEventListener('compositionend', e => {
+    if (page === 'search' && e.target.id === 'mk-query') readFilters(e.target);
   });
   root.addEventListener('change', async (e) => {
     const target = e.target;
@@ -1880,7 +2539,7 @@
     if (target.id !== 'mk-upload' || task || window.studyActive) return;
     const file = target.files?.[0];
     if (!file) return;
-    const draft = db.draft;
+    const draft = currentDraft();
     try {
       const image = await createImageBitmap(file),
         canvas = document.createElement('canvas');
@@ -1889,29 +2548,40 @@
       canvas.height = Math.round(image.height * scale);
       canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
       image.close();
-      if (draft !== db.draft || task) return;
+      if (draft !== (draft.id ? db.edits[draft.id] : db.draft) || task) return;
       draft.img = null;
       draft.photo = canvas.toDataURL('image/jpeg', 0.82);
       save();
-      if (page === 'publish' || page === 'edit') render();
+      if (['publish','edit'].includes(page) && draft === currentDraft()) render();
     } catch {
-      warn('图片无法读取，请换一张图片或使用示例图。');
+      if(['publish','edit'].includes(page) && draft===currentDraft() && !task)
+        warn('图片无法读取，请换一张图片或使用示例图。','.m-upload');
     }
   });
   root.addEventListener('keydown', (e) => {
+    if(e.target.matches('.mi-tab')){
+      const i=inboxTabs.findIndex(([id])=>id===inboxTab),n=inboxTabs.length;
+      const next={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key];
+      if(next!=null){
+        e.preventDefault();
+        const tab=view.querySelectorAll('.mi-tab')[next];
+        tab.click();tab.focus({preventScroll:true});
+      }
+      return;
+    }
     if (e.key !== 'Enter') return;
-    if (e.target.id === 'mk-msg') {
+    if (e.target.id === 'mk-msg' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       activate('send');
     }
-    if (e.target.id === 'mk-query') {
+    if (e.target.id === 'mk-query' && !e.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       activate('submitQuery');
     }
   });
   function resumeMarket() {
     for (const [id, o] of tickets())
-      if (o.stage === 'pending') later(() => confirmTrade(id, o), 1500);
+      if (o.stage === 'pending') scheduleTrade(id,o);
     scan();
     scheduleArrival();
   }

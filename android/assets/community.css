@@ -6,9 +6,10 @@
 #market .nc-hero h2{font-size:22px;line-height:1.45;margin:5px 0;color:white}
 #market .nc-hero p{font-size:13px;color:#fff8fcee}
 #market .nc-place,#market .nc-who{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:11px 13px;border-radius:14px;color:#39243e;gap:8px}
-#market .nc-place.on{background:#f5eaf9;color:#762780;font-weight:650}
+#market .nc-place{transition:background .16s,color .16s}
+#market .nc-place[aria-pressed=true]{background:#f5eaf9;color:#762780;font-weight:650}
 #market .nc-place i,#market .nc-who>span{flex:none;width:23px;height:23px;display:grid;place-items:center;border-radius:50%;background:#f5f0f5;color:#fff;border:1px solid #ebe5eb;font-style:normal}
-#market .nc-place.on i,#market .nc-who>span{background:#763281}
+#market .nc-place[aria-pressed=true] i,#market .nc-who>span{background:#763281}
 #market :is(.nc-place,.nc-row,.nc-who) small{display:block;font-size:12px;color:#766a7c;font-weight:400;margin-top:4px}
 #market .nc-who{background:#f6f1f7;justify-content:flex-start}
 #market .nc-who>span{width:38px;height:38px}

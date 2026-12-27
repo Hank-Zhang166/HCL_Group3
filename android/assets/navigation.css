@@ -1,0 +1,57 @@
+/* The incoming screen can extend past the viewport during a horizontal slide. */
+#market:has(> .nav-old) { overflow-x: clip; }
+/* Visual copies never participate in hit testing, form input or normal layout. */
+#market .nav-layer {
+  position: fixed;
+  inset: 0;
+  max-width: 660px;
+  margin: auto;
+  z-index: 5;
+  pointer-events: none;
+}
+#market .nav-layer * {
+  pointer-events: none !important;
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+#market .nav-old {
+  overflow: hidden;
+  overflow-anchor: none;
+}
+#market .nav-bar { z-index: 10; }
+#market .nav-mask {
+  max-width: none;
+  overflow: hidden;
+  z-index: 7;
+}
+#market .nav-card,
+#market .nav-photo {
+  position: absolute;
+  overflow: hidden;
+  isolation: isolate;
+  background: white;
+}
+#market .nav-photo > .m-img {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+/* Reuse each endpoint's typography and badges, but only one moving card edge. */
+#market .nav-caption,
+#market .nav-badges {
+  position: absolute;
+  display: block;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform-origin: top left;
+  overflow: visible;
+}
+#market .nav-badges { inset: 0; }
+#market .nav-caption > :is(.m-details,.gf-copy) { height: 100%; }
+#market .nav-covered { visibility: hidden !important; }
+#market :is(.m-tile > .m-mainlink,.x-cover,.x-zoom,.gf-product > .gf-link):active {
+  transform: none;
+}
