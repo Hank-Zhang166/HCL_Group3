@@ -70,7 +70,7 @@ try {
     Invoke-CheckedTool "$toolsDir\zipalign.exe" @('-f','4',"$work\base.apk","$work\aligned.apk")
     Invoke-CheckedTool "$Jdk\bin\java.exe" @('-jar',"$toolsDir\lib\apksigner.jar",'sign','--ks',$keystore,'--ks-pass',"file:$secret",'--v4-signing-enabled','false','--out',"$work\app.apk","$work\aligned.apk")
     Invoke-CheckedTool "$Jdk\bin\java.exe" @('-jar',"$toolsDir\lib\apksigner.jar",'verify','--verbose',"$work\app.apk")
-    $dest = Join-Path $out "qingxianyike-$variant.apk"
+    $dest = Join-Path $out "TsingRelay-$variant.apk"
     Copy-Item -LiteralPath "$work\app.apk" -Destination $dest -Force
     Write-Output $dest
 } finally {
